@@ -3,7 +3,6 @@ import { db } from '@/lib/db'
 import { ok, fail, notFound, invalidRequest, withErrorHandler } from '@/lib/api'
 import {
   PatchFindingSchema,
-  type FindingActionT,
 } from '@/lib/schemas'
 import { getRequestId } from '@/lib/actor'
 import { requireRole } from '@/lib/auth'

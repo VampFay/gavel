@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   Activity,
   IndianRupee,
-  Calendar,
   Building2,
   Layers,
   AlertTriangle,
@@ -148,7 +147,11 @@ export function AuditDetailView() {
   const approvedImpact = findings.filter(f => f.status === 'approved').reduce((s, f) => s + (f.impactAmount ?? 0), 0)
 
   let extracted: { milestones?: Array<{ id: string; description: string; dueDate: string; value: number | null }>; exclusions?: Array<{ clause: string; description: string }> } = {}
-  try { extracted = JSON.parse(contract.extractedJson ?? '{}') } catch {}
+  try {
+    extracted = JSON.parse(contract.extractedJson ?? '{}')
+  } catch {
+    extracted = {}
+  }
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto">

@@ -21,6 +21,7 @@ import type { ZodError } from 'zod'
 import { runWithTenant, DEMO_TENANT_ID } from './tenant-context'
 import { getRequestPrincipal } from './request-principal'
 import { getEnv } from './env'
+import { runWithRequestId } from './logger'
 
 // ───────────────────────────── Response envelope ─────────────────────────────
 
@@ -89,6 +90,7 @@ export function withErrorHandler<TArgs extends unknown[]>(
       const h = await headers()
       const userId = h.get('x-gavel-user-id')
       const tokenEpoch = h.get('x-gavel-epoch')
+      const requestId = h.get('x-request-id')
 
       if (userId) {
         const principal = await getRequestPrincipal(userId)
@@ -117,7 +119,9 @@ export function withErrorHandler<TArgs extends unknown[]>(
         // hand a rejected promise STRAIGHT OUT of this try block (the
         // classic return-vs-return-await trap) and every AuthError would
         // surface as a raw 500 instead of its mapped 401/403.
-        return await runWithTenant(principal.tenantId, () => fn(...args))
+        return await runWithRequestId(requestId, () =>
+          runWithTenant(principal.tenantId, () => fn(...args))
+        )
       }
 
       // Anonymous: only reachable in dev (middleware blocks anonymous
@@ -125,7 +129,9 @@ export function withErrorHandler<TArgs extends unknown[]>(
       // demo keeps working; production fails closed via TenantContextError.
       const env = getEnv()
       const anonymousTenant = env.NODE_ENV !== 'production' ? DEMO_TENANT_ID : null
-      return await runWithTenant(anonymousTenant, () => fn(...args))
+      return await runWithRequestId(requestId, () =>
+        runWithTenant(anonymousTenant, () => fn(...args))
+      )
     } catch (err: unknown) {
       // NOTE: error-shape checks are deliberately clone-tolerant (name /
       // duck-typed fields, never `instanceof`). Next.js/Turbopack can hand

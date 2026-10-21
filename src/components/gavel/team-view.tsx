@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useAppStore } from '@/stores/app-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -56,8 +55,6 @@ interface IssuedLink {
   expiresInSeconds: number
   note?: string
 }
-
-const ROLE_RANK: Record<string, number> = { viewer: 0, reviewer: 1, admin: 2 }
 
 export function TeamView() {
   const [users, setUsers] = useState<TeamUser[]>([])

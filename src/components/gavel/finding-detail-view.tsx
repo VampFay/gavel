@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  formatINR, formatINRCompact, formatDateTime, formatDate, findingTypeLabel,
+  formatINRCompact, formatDateTime, formatDate, findingTypeLabel,
   statusColor, assessmentLabel, recommendedActionLabel,
   evidenceTypeLabel, sourceLabel,
 } from '@/lib/gavel'

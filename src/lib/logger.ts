@@ -1,25 +1,35 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 /**
  * Minimal structured logger.
  *
- * Why not pino/winston? Those would be over-engineered for this stage of
- * the product. This module gives:
+ * Provides:
  *   - JSON output in production (one line per entry, parseable by ELK/Datadog)
  *   - Human-friendly output in dev
- *   - A consistent shape across api/actor.ts and every route catch block
- *
- * Every entry includes a `requestId` if one was passed (or derived from
- * the request headers by the middleware). Make sure to call `setRequestId`
- * at the start of a request handler so child logs get correlated.
+ *   - AsyncLocalStorage-backed requestId propagation to prevent concurrency race conditions
+ *   - Consistent shape across api/actor.ts and route catch blocks
  */
 
 export interface LogFields {
   [key: string]: unknown
 }
 
-let currentRequestId: string | null = null
+interface RequestLogContext {
+  requestId: string | null
+}
+
+const logContextStorage = new AsyncLocalStorage<RequestLogContext>()
 
 export function setRequestId(id: string | null) {
-  currentRequestId = id
+  logContextStorage.enterWith({ requestId: id })
+}
+
+export function runWithRequestId<T>(id: string | null, fn: () => T): T {
+  return logContextStorage.run({ requestId: id }, fn)
+}
+
+export function getCurrentRequestId(): string | null {
+  return logContextStorage.getStore()?.requestId ?? null
 }
 
 type Level = 'debug' | 'info' | 'warn' | 'error'
@@ -27,6 +37,7 @@ type Level = 'debug' | 'info' | 'warn' | 'error'
 const isDev = process.env.NODE_ENV !== 'production'
 
 function emit(level: Level, msg: string, fields: LogFields = {}) {
+  const currentRequestId = getCurrentRequestId()
   const entry = {
     level,
     msg,
@@ -39,17 +50,13 @@ function emit(level: Level, msg: string, fields: LogFields = {}) {
     const line = `[${entry.timestamp}] ${level.toUpperCase()} ${msg}${
       Object.keys(fields).length ? ' ' + JSON.stringify(fields) : ''
     }`
-    // eslint-disable-next-line no-console
     if (level === 'error') console.error(line)
-    // eslint-disable-next-line no-console
     else if (level === 'warn') console.warn(line)
     // eslint-disable-next-line no-console
     else console.log(line)
   } else {
     // JSON for log aggregators
-    // eslint-disable-next-line no-console
     if (level === 'error') console.error(JSON.stringify(entry))
-    // eslint-disable-next-line no-console
     else if (level === 'warn') console.warn(JSON.stringify(entry))
     // eslint-disable-next-line no-console
     else console.log(JSON.stringify(entry))

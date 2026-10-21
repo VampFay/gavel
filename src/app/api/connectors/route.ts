@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Prisma } from '@prisma/client'
 import { ok, fail, notFound, invalidRequest, withErrorHandler } from '@/lib/api'
 import { getRequestId } from '@/lib/actor'
 import { requireRole } from '@/lib/auth'

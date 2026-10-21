@@ -71,7 +71,6 @@ export function AuditsView() {
   useEffect(() => {
     load()
     return () => abortRef.current?.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   if (loading) {

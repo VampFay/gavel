@@ -31,7 +31,7 @@ export const dynamic = 'force-dynamic'
  *      deployment rooted elsewhere). Resolves to the app root under both
  *      `next dev` and the standalone production server.
  */
-export const POST = withErrorHandler(async (req: Request) => {
+export const POST = withErrorHandler(async (_req: Request) => {
   // Guard 1: never available in production
   if (process.env.NODE_ENV === 'production') {
     return NextResponse.json({ ok: false, error: 'not found' }, { status: 404 })

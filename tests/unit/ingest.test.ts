@@ -3,7 +3,6 @@ import {
   parseUpload,
   parseCsvMatrix,
   parseJsonRecords,
-  normalizeHeader,
   ParseLimitError,
   MAX_ROWS,
 } from '../../src/lib/ingest/parse'

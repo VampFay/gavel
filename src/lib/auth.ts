@@ -363,7 +363,6 @@ export function passwordPolicyError(password: string): string | null {
     return `password must be at most ${PASSWORD_MAX_LENGTH} characters`
   }
   // Control characters have no business in a typed password.
-  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f]/.test(password)) {
     return 'password contains control characters'
   }

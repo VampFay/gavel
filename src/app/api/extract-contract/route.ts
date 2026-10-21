@@ -141,7 +141,7 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
         thinking: { type: 'disabled' },
       })
       content = completion?.choices?.[0]?.message?.content ?? ''
-    } catch (err) {
+    } catch {
       // Transient LLM failure — backoff and retry. If the last attempt
       // also fails, we surface to the caller with a 502.
       if (attempt >= MAX_EXTRACTION_ATTEMPTS) {
@@ -162,8 +162,8 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
       extracted = JSON.parse(cleaned) as ExtractedContract
       lastParseError = null
       break
-    } catch (err) {
-      lastParseError = err instanceof Error ? err.message : 'invalid JSON'
+    } catch (parseErr) {
+      lastParseError = parseErr instanceof Error ? parseErr.message : 'invalid JSON'
       if (attempt >= MAX_EXTRACTION_ATTEMPTS) {
         // Re-prompt budget exhausted — give up honestly. Do NOT fall back
         // to the regex salvage of the first {...} blob (which would
@@ -301,7 +301,7 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
             contractId: newContract.id,
             externalId: m.id,
             description: m.description,
-            dueDate: safeDate(m.dueDate) ? new Date(safeDate(m.dueDate)!) : null,
+            dueDate: safeDate(m.dueDate) ? new Date(safeDate(m.dueDate) as string) : null,
             value: toDecimal(m.value),
             currency: typeof m.currency === 'string' && m.currency.length === 3 ? m.currency.toUpperCase() : 'INR',
           })),

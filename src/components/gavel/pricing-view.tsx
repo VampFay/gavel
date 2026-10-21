@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { useAppStore } from '@/stores/app-store'
 import {
   IndianRupee, CheckCircle2, Lock, Activity, Sparkles,
-  ArrowRight, Building2, FileText, ShieldCheck,
+  ArrowRight, FileText, ShieldCheck,
 } from 'lucide-react'
 
 const TIERS = [
