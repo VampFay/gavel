@@ -4,7 +4,7 @@ import { ok, fail, notFound, invalidRequest, withErrorHandler } from '@/lib/api'
 import { getRequestId } from '@/lib/actor'
 import { requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { findTenantedUser, lastAdminGuard, revokeSessions, sanitizeUser } from '@/lib/provisioning'
+import { findTenantedUser, lastAdminGuard, sanitizeUser } from '@/lib/provisioning'
 import { invalidatePrincipal } from '@/lib/request-principal'
 
 export const runtime = 'nodejs'

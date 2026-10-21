@@ -21,12 +21,6 @@ import {
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// Exactly one of these is set (per sourceType) — typed so the commit
-// branches below get narrowed record types without casts.
-type TicketResult = ReturnType<typeof mapTickets>
-type ActivityResult = ReturnType<typeof mapCodeActivities>
-type InvoiceResult = ReturnType<typeof mapInvoiceLines>
-
 /**
  * POST /api/ingest — upload delivery/billing evidence as CSV or JSON.
  *

@@ -9,6 +9,9 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/lib/**'],
     },
+    env: {
+      DATABASE_URL: 'file:../db/custom.db',
+    },
   },
   resolve: {
     alias: {

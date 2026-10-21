@@ -86,7 +86,13 @@ const WHERE_MERGE_OPS = new Set<string>([
 /** Unique-keyed reads — tenant-checked AFTER the fetch (see below). */
 const UNIQUE_READ_OPS = new Set<string>(['findUnique', 'findUniqueOrThrow'])
 
-type AnyArgs = Record<string, any>
+type AnyArgs = {
+  where?: Record<string, unknown>
+  data?: Record<string, unknown> | Array<Record<string, unknown>>
+  create?: Record<string, unknown>
+  select?: Record<string, unknown>
+  [key: string]: unknown
+}
 
 /**
  * Post-fetch tenant verification for unique-keyed reads: if the row exists

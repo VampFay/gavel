@@ -94,7 +94,6 @@ export function IntakeModal() {
   const [provenance, setProvenance] = useState<SowProvenance | null>(null)
   const [extracted, setExtracted] = useState<ExtractedContract | null>(null)
   const [contractId, setContractId] = useState<string | null>(null)
-  const [extractErr, setExtractErr] = useState<string | null>(null)
 
   // Reset on open
   useEffect(() => {
@@ -102,7 +101,6 @@ export function IntakeModal() {
       setStep('client')
       setExtracted(null)
       setContractId(null)
-      setExtractErr(null)
       setSowText('')
       setProvenance(null)
       setNewClientName('')
@@ -129,7 +127,6 @@ export function IntakeModal() {
     setActiveClientId(clientId)
 
     setStep('extracting')
-    setExtractErr(null)
     // Provenance header: flows into contract.rawText so the stored
     // evidence self-documents its origin. Deliberately timestamp-free —
     // identical fetches produce identical rawText, preserving the
@@ -152,12 +149,10 @@ export function IntakeModal() {
           description: `${d.extracted.lineItems.length} line items · ${d.extracted.milestones.length} milestones · ${d.extracted.exclusions.length} exclusions`,
         })
       } else {
-        setExtractErr(d.error ?? 'Extraction failed')
         setStep('sow')
         toast.error('Extraction failed', { description: d.error })
       }
     } catch (e) {
-      setExtractErr(e instanceof Error ? e.message : 'unknown')
       setStep('sow')
       toast.error('Extraction failed', { description: e instanceof Error ? e.message : 'unknown' })
     }
@@ -1267,7 +1262,6 @@ function EngineStep({
     }
     run()
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId])
 
   const findingCount = result ? result.findings.length : 0

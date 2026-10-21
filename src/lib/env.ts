@@ -75,6 +75,18 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform(v => v === 'true'),
+
+  // ── Transactional Email (Resend / SMTP) ──
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.string().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform(v => v === 'true'),
 })
 
 export type Env = z.infer<typeof envSchema>

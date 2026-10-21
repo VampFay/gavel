@@ -2,7 +2,6 @@ import type { EngineEvidence, FindingDraft, Rule, RuleContext, RuleResult } from
 import type { FindingType } from '../finding-types'
 import { matchExclusionToDelivery, extractTicketRefs, findTicketByExternalId, daysBetween } from '../entity-resolution'
 import { stampConfidence, EVIDENCE_WEIGHTS } from '../confidence'
-import { money } from '@/lib/money'
 
 /**
  * Rule: scope_expansion — §9.3 of the plan.

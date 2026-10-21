@@ -5,6 +5,8 @@ import { requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { findTenantedUser, issueReset, publicBaseUrl } from '@/lib/provisioning'
 import { invalidatePrincipal } from '@/lib/request-principal'
+import { sendPasswordResetEmail } from '@/lib/email'
+import { log } from '@/lib/logger'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -38,6 +40,15 @@ export const POST = withErrorHandler(async (_req: NextRequest, ctx: { params: Pr
   invalidatePrincipal(target.id)
 
   const reset = issueReset(target.id)
+  const resetUrl = `${publicBaseUrl()}${reset.path}`
+
+  const emailDelivery = await sendPasswordResetEmail({
+    to: target.email,
+    resetUrl,
+  }).catch(err => {
+    log.error('Failed to dispatch password reset email', { error: String(err), email: target.email })
+    return { ok: false, error: String(err), provider: 'console' as const }
+  })
 
   await db.auditLog.create({
     data: {
@@ -57,8 +68,9 @@ export const POST = withErrorHandler(async (_req: NextRequest, ctx: { params: Pr
     user: { id: target.id, email: target.email },
     reset: {
       ...reset,
-      url: `${publicBaseUrl()}${reset.path}`,
-      note: 'Share over your own secure channel. The user sets a new password at this link; it expires in 24 hours.',
+      url: resetUrl,
+      note: 'Password reset link generated and emailed where configured. It expires in 24 hours.',
+      delivery: emailDelivery,
     },
   })
 })

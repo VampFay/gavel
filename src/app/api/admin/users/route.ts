@@ -7,6 +7,8 @@ import { requireRole } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { currentTenantId } from '@/lib/tenant-context'
 import { sanitizeUser, issueInvite, publicBaseUrl, PROVISIONABLE_ROLES } from '@/lib/provisioning'
+import { sendInviteEmail } from '@/lib/email'
+import { log } from '@/lib/logger'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -81,6 +83,22 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
   }
 
   const invite = issueInvite(user.id)
+  const inviteUrl = `${publicBaseUrl()}${invite.path}`
+
+  const tenant = tenantId
+    ? await db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }).catch(() => null)
+    : null
+
+  const emailDelivery = await sendInviteEmail({
+    to: email,
+    inviteUrl,
+    tenantName: tenant?.name ?? undefined,
+    role,
+    inviterName: actor.email,
+  }).catch(err => {
+    log.error('Failed to dispatch invite email', { error: String(err), email })
+    return { ok: false, error: String(err), provider: 'console' as const }
+  })
 
   await db.auditLog.create({
     data: {
@@ -99,8 +117,9 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     user: sanitizeUser(user),
     invite: {
       ...invite,
-      url: `${publicBaseUrl()}${invite.path}`,
-      note: 'Deliver this link over your own secure channel — GAVEL does not send email. It expires in 72 hours.',
+      url: inviteUrl,
+      note: 'Invite link generated and emailed where configured. It expires in 72 hours.',
+      delivery: emailDelivery,
     },
   })
 })
