@@ -84,7 +84,10 @@ export async function planRequest(
       )
     }
   }
-  const pinned = records[0]!
+  const pinned = records[0]
+  if (!pinned) {
+    throw Object.assign(new Error('host resolves to no addresses'), { status: 400 })
+  }
   return { url, ip: pinned.address, family: pinned.family, literal: false }
 }
 
@@ -136,12 +139,13 @@ export async function pinnedFetch(rawUrl: string, init: PinnedFetchInit = {}): P
     )
 
     req.on('error', reject)
-    if (init.signal) {
+    const sig = init.signal
+    if (sig) {
       const onAbort = () => {
-        req.destroy(new Error(`request aborted: ${init.signal!.reason ?? 'timeout'}`))
+        req.destroy(new Error(`request aborted: ${sig.reason ?? 'timeout'}`))
       }
-      if (init.signal.aborted) onAbort()
-      else init.signal.addEventListener('abort', onAbort, { once: true })
+      if (sig.aborted) onAbort()
+      else sig.addEventListener('abort', onAbort, { once: true })
     }
     if (init.body !== undefined) {
       req.write(init.body)

@@ -8,7 +8,6 @@ import { describe, it, expect, vi } from 'vitest'
 
 import { planRequest, pinnedFetch } from '../../src/lib/net/pinned-fetch'
 
-const PUB = [{ address: '93.184.216.34', family: 4 }]
 const PUB2 = [
   { address: '93.184.216.34', family: 4 },
   { address: '2606:2800:220:1:248:1893:25c8:1946', family: 6 },

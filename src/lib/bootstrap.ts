@@ -29,7 +29,6 @@
 // slower ONCE in dev (bootstrap cost on first attempt). Production is
 // unaffected. The response stays a generic 401 — no existence oracle.
 
-import { db } from './db'
 import { systemDb } from './db-system'
 import { getEnv } from './env'
 import { ensureDemoUsers, seedDemoDataset } from './demo-data'
