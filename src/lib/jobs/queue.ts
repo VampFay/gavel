@@ -11,7 +11,6 @@
 //   the same code path, just executed in the request)
 
 import { Queue, Worker, type JobsOptions, type ConnectionOptions } from 'bullmq'
-import { parse } from 'node:url'
 
 export const SYNC_QUEUE = 'connector-sync'
 

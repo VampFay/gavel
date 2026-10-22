@@ -34,9 +34,8 @@ export function getCurrentRequestId(): string | null {
 
 type Level = 'debug' | 'info' | 'warn' | 'error'
 
-const isDev = process.env.NODE_ENV !== 'production'
-
 function emit(level: Level, msg: string, fields: LogFields = {}) {
+  const isDev = process.env.NODE_ENV !== 'production'
   const currentRequestId = getCurrentRequestId()
   const entry = {
     level,

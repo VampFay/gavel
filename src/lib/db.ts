@@ -262,8 +262,8 @@ function buildTenantScopedClient(base: PrismaClient, tenantId: string) {
             await base.$transaction(
               async tx => {
                 await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`
-                return (tx as unknown as Record<string, Record<string, (x: AnyArgs) => Promise<unknown>>>)
-                  [model]![operation]!(a)
+                const target = (tx as unknown as Record<string, Record<string, (x: AnyArgs) => Promise<unknown>>>)
+                return target[model]?.[operation]?.(a)
               },
               RLS_TX_OPTIONS as unknown as undefined,
             ),

@@ -219,7 +219,7 @@ export async function sendFindingAlertEmail(params: {
   currency: string
   findingUrl: string
 }): Promise<EmailDeliveryResult> {
-  const formattedAmount = `${params.currency} ${params.impactAmount.toLocaleString()}`
+  const formattedAmount = `${params.currency} ${params.impactAmount.toLocaleString('en-US')}`
 
   const html = renderEmailWrapper(`
     <h2 style="margin-top:0; color:#ef4444; font-size:20px;">⚠️ High-Value Forensic Finding Alert</h2>

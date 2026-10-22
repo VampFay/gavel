@@ -147,7 +147,7 @@ export function openSecret(sealed: string): unknown {
   }
 
   const [ivB64, tagB64, ctB64] = sealed
-    .slice(versioned ? versioned[0]!.length : LEGACY_PREFIX.length)
+    .slice(versioned ? (versioned[0]?.length ?? 0) : LEGACY_PREFIX.length)
     .split(':')
   if (!ivB64 || !tagB64 || !ctB64) {
     throw new Error('credential blob is malformed')
@@ -188,7 +188,8 @@ export function openSecret(sealed: string): unknown {
   throw new Error(
     'could not decrypt stored credential — the sealing key changed without completing ' +
     `crypto:rotate, or the blob was tampered with (tried: ${candidates.map(c => c.label).join(', ')}). ` +
-    'Re-enter the connector credentials if rotation is complete.'
+    'Re-enter the connector credentials if rotation is complete.',
+    { cause: lastErr }
   )
 }
 

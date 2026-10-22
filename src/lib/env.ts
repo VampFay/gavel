@@ -138,6 +138,11 @@ export function getEnv(): Env {
   return cached
 }
 
+/** Test-only: reset the cached environment config. */
+export function __resetEnvCacheForTests(): void {
+  cached = null
+}
+
 /**
  * Non-fatal production configuration warnings. Printed once per process at
  * first env resolution — a missing JWT secret still hard-fails at token

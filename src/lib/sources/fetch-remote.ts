@@ -102,9 +102,9 @@ export function isPrivateAddress(host: string): boolean {
   const mappedDotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v6)
   if (mappedDotted?.[1]) return isPrivateAddress(mappedDotted[1])
   const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v6)
-  if (mappedHex) {
-    const hi = parseInt(mappedHex[1]!, 16)
-    const lo = parseInt(mappedHex[2]!, 16)
+  if (mappedHex && mappedHex[1] && mappedHex[2]) {
+    const hi = parseInt(mappedHex[1], 16)
+    const lo = parseInt(mappedHex[2], 16)
     const dotted = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`
     return isPrivateAddress(dotted)
   }
