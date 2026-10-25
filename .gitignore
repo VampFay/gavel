@@ -57,6 +57,7 @@ server.log
 
 # Sandbox / runner infrastructure — never ship in exports
 /.zscripts/
+/.run/
 /mini-services/
 
 # SQLite DB — should never be a committed artifact; the deploy bundler

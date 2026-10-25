@@ -62,6 +62,11 @@ For production, copy `.env.production.example` and follow `docs/DEPLOYMENT.md`.
 
 | Command | What it does |
 |---------|--------------|
+| `./system.sh` / `bun run system` | unified interactive boot with auto clean-kill on Ctrl+C |
+| `./system.sh boot` / `bun run system:boot` | boot entire system in background daemon mode |
+| `./system.sh kill` / `bun run system:kill` | clean-kill all system processes & release ports |
+| `./system.sh status` / `bun run system:status` | inspect system health, active PIDs, and port bindings |
+| `./system.sh restart` / `bun run system:restart` | clean-kill and reboot entire stack |
 | `bun run dev` | dev server on :3000 |
 | `bun run build` / `bun run start` | standalone production build / serve |
 | `bun run lint` / `bun run typecheck` | ESLint / `tsc --noEmit` (strict) |

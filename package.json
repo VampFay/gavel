@@ -34,7 +34,12 @@
     "db:verify:parity": "bun scripts/verify-db-parity.ts",
     "migrate:deploy:owner": "bash -c 'OWNER_DATABASE_URL=\"${OWNER_DATABASE_URL:?required}\" DATABASE_URL=\"$OWNER_DATABASE_URL\" bunx prisma migrate deploy --schema prisma/schema.postgres.prisma'",
     "worker": "bun scripts/run-worker.ts",
-    "crypto:rotate": "bun scripts/crypto-rotate.ts"
+    "crypto:rotate": "bun scripts/crypto-rotate.ts",
+    "system": "bash system.sh",
+    "system:boot": "bash system.sh boot",
+    "system:kill": "bash system.sh kill",
+    "system:restart": "bash system.sh restart",
+    "system:status": "bash system.sh status"
   },
   "dependencies": {
     "@prisma/client": "^6.11.1",
