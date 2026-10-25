@@ -71,8 +71,23 @@ server.log
 /download/
 /tool-results/
 
-# Worklog
-worklog.mdscripts/vlm-shot*.json
+# Worklog & internal AI/agent artifacts
+worklog.md
+scripts/vlm-shot*.json
+scripts/search-*.json
+scripts/orphaned/
 scripts/plan-gen/*.pdf
 scripts/plan-gen/*.png
 .pg-embedded/
+
+# Antigravity & Agentic scratch
+.antigravity/
+.gemini/
+brain/
+scratch/
+
+# Credentials & Key material (safety net)
+*.pat
+*.token
+*.key
+*.cert
