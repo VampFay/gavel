@@ -1,6 +1,9 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { promisify } from 'node:util'
 import { db } from './db'
 import { getEnv } from './env'
+
+const scryptAsync = promisify(scrypt)
 
 /**
  * Real per-user authentication — replaces the shared-bearer-token gate that
@@ -154,15 +157,8 @@ export function verifyToken(token: string): AuthClaims | null {
  */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString('hex')
-  const hash = scryptSyncAwaitable(password, salt, 64)
-  return `scrypt:${salt}:${hash}`
-}
-
-/** Promisified scrypt so we don't block the event loop on long hashes. */
-function scryptSyncAwaitable(password: string, salt: string, keylen: number): string {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { scryptSync } = require('node:crypto')
-  return scryptSync(password, salt, keylen).toString('hex')
+  const hashBuf = (await scryptAsync(password, salt, 64)) as Buffer
+  return `scrypt:${salt}:${hashBuf.toString('hex')}`
 }
 
 /**
@@ -171,16 +167,15 @@ function scryptSyncAwaitable(password: string, salt: string, keylen: number): st
  * algorithm, hash mismatch). Constant-time on the hash comparison.
  */
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const { scryptSync, timingSafeEqual: tse } = await import('node:crypto')
   const parts = stored.split(':')
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false
   const salt = parts[1]
   const expectedHex = parts[2]
   if (salt == null || expectedHex == null) return false
-  const computed = scryptSync(password, salt, 64)
+  const computed = (await scryptAsync(password, salt, 64)) as Buffer
   const expected = Buffer.from(expectedHex, 'hex')
   if (computed.length !== expected.length) return false
-  return tse(computed, expected)
+  return timingSafeEqual(computed, expected)
 }
 
 /**

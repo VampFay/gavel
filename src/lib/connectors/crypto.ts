@@ -32,7 +32,7 @@
 //      are skipped and counted).
 //   3. Unset GAVEL_CONNECTOR_SECRET_PREVIOUS. Done.
 
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto'
 
 const ALGO = 'aes-256-gcm'
 const LEGACY_PREFIX = 'enc:v1:'
@@ -77,7 +77,8 @@ function keyMaterial(): KeyMaterial {
 const keyCache = new Map<string, Buffer>()
 
 function derivedKey(secret: string, salt: string): Buffer {
-  const cacheKey = `${salt}:${secret.length}:${secret.slice(0, 4)}`
+  const secretDigest = createHash('sha256').update(secret).digest('hex')
+  const cacheKey = `${salt}:${secretDigest}`
   const hit = keyCache.get(cacheKey)
   if (hit) return hit
   const key = scryptSync(secret, salt, 32)

@@ -20,7 +20,7 @@
 import dns from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
-import { isPrivateAddress } from '../sources/fetch-remote'
+import { isPrivateAddress } from './ip'
 
 export interface PinnedFetchInit {
   method?: string

@@ -18,7 +18,7 @@ import {
   Link2, Globe, Github, FileUp, AlertTriangle,
 } from 'lucide-react'
 import { formatINR, formatDate } from '@/lib/gavel'
-import { apiPost } from '@/lib/fetch'
+import { apiGet, apiPost } from '@/lib/fetch'
 import { ConnectorPanel } from './connector-panel'
 
 interface Client {
@@ -108,7 +108,9 @@ export function IntakeModal() {
       setSelectedClientId('')
       setActiveClientId('')
       // Load client list
-      fetch('/api/clients').then(r => r.json()).then(d => setClients(d.clients ?? [])).catch(() => {})
+      apiGet<{ clients: Client[] }>('/api/clients').then(({ data }) => {
+        if (data?.clients) setClients(data.clients)
+      })
     }
   }, [intakeOpen])
 
@@ -135,22 +137,23 @@ export function IntakeModal() {
       ? `[Imported from ${provenance.label}]\n\n${sowText}`
       : sowText
     try {
-      const res = await fetch('/api/extract-contract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rawText, clientId, persist: true }),
-      })
-      const d = await res.json()
-      if (d.ok) {
+      const { data: d, error } = await apiPost<{
+        ok: boolean
+        contractId: string
+        extracted: ExtractedContract
+        error?: string
+      }>('/api/extract-contract', { rawText, clientId, persist: true })
+
+      if (d?.ok && d.extracted) {
         setExtracted(d.extracted)
         setContractId(d.contractId)
         setStep('review')
         toast.success('Contract extracted', {
-          description: `${d.extracted.lineItems.length} line items · ${d.extracted.milestones.length} milestones · ${d.extracted.exclusions.length} exclusions`,
+          description: `${d.extracted.lineItems?.length ?? 0} line items · ${d.extracted.milestones?.length ?? 0} milestones · ${d.extracted.exclusions?.length ?? 0} exclusions`,
         })
       } else {
         setStep('sow')
-        toast.error('Extraction failed', { description: d.error })
+        toast.error('Extraction failed', { description: error?.message ?? d?.error ?? 'unknown error' })
       }
     } catch (e) {
       setStep('sow')
@@ -163,14 +166,13 @@ export function IntakeModal() {
       toast.error('Client name required', { description: 'Select an existing client or enter a new one.' })
       return null
     }
-    const res = await fetch('/api/clients', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newClientName, industry: newClientIndustry || undefined, sizeBand: '10-50' }),
+    const { data: d, error } = await apiPost<{ ok: boolean; client: { id: string } }>('/api/clients', {
+      name: newClientName,
+      industry: newClientIndustry || undefined,
+      sizeBand: '10-50',
     })
-    const d = await res.json()
-    if (d.ok) return d.client.id
-    toast.error('Failed to create client', { description: d.error })
+    if (d?.client?.id) return d.client.id
+    toast.error('Failed to create client', { description: error?.message ?? 'request failed' })
     return null
   }
 
@@ -1249,15 +1251,10 @@ function EngineStep({
   useEffect(() => {
     let cancelled = false
     const run = async () => {
-      try {
-        const res = await fetch(`/api/audits/${clientId}/reconcile`, { method: 'POST' })
-        const d = await res.json()
-        if (!cancelled) {
-          if (d.ok) setResult(d)
-          else setError(d.error ?? 'reconcile failed')
-        }
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'network error')
+      const { data: d, error: err } = await apiPost<ReconcileResult>(`/api/audits/${clientId}/reconcile`)
+      if (!cancelled) {
+        if (d && !err) setResult(d)
+        else setError(err?.message ?? 'reconcile failed')
       }
     }
     run()

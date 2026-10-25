@@ -6,6 +6,8 @@ import {
   PASSWORD_MIN_LENGTH,
   verifyToken,
   signToken,
+  hashPassword,
+  verifyPassword,
 } from '../../src/lib/auth'
 
 // Purpose tokens sign with the dev fallback secret in tests — that's fine;
@@ -91,5 +93,27 @@ describe('session JWT epoch claims', () => {
     const sig = createHmac('sha256', secret).update(enc).digest('base64url')
     const claims = verifyToken(`${enc}.${sig}`)
     expect(claims?.epoch).toBe(0)
+  })
+})
+
+describe('scrypt password hashing and verification', () => {
+  it('hashes and successfully verifies a correct password', async () => {
+    const raw = 'correct-horse-battery-staple'
+    const stored = await hashPassword(raw)
+    expect(stored.startsWith('scrypt:')).toBe(true)
+    const isValid = await verifyPassword(raw, stored)
+    expect(isValid).toBe(true)
+  })
+
+  it('rejects an incorrect password', async () => {
+    const stored = await hashPassword('correct-password')
+    const isValid = await verifyPassword('wrong-password', stored)
+    expect(isValid).toBe(false)
+  })
+
+  it('rejects malformed hashes gracefully', async () => {
+    expect(await verifyPassword('pw', 'not-a-hash')).toBe(false)
+    expect(await verifyPassword('pw', 'argon2:salt:hash')).toBe(false)
+    expect(await verifyPassword('pw', 'scrypt:only-two-parts')).toBe(false)
   })
 })

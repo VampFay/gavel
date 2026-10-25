@@ -58,4 +58,18 @@ describe('connector credential sealing (AES-256-GCM)', () => {
     __resetConnectorKeyForTests()
     expect(() => openSecret(sealed)).toThrow(/decrypt/)
   })
+
+  it('avoids cache collisions for secrets sharing the same prefix and length', () => {
+    process.env.GAVEL_CONNECTOR_SECRET = 'ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+    __resetConnectorKeyForTests()
+    const sealedA = sealSecret({ token: 'secret-a' })
+
+    process.env.GAVEL_CONNECTOR_SECRET = 'ghp_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
+    __resetConnectorKeyForTests()
+    const sealedB = sealSecret({ token: 'secret-b' })
+
+    // Secret B must NOT be able to open Secret A's sealed blob despite identical length and prefix
+    expect(() => openSecret(sealedA)).toThrow(/decrypt/)
+    expect(openSecret(sealedB)).toEqual({ token: 'secret-b' })
+  })
 })

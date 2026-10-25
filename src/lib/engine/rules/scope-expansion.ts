@@ -50,6 +50,13 @@ export const scopeExpansionRule: Rule = {
     let considered = 0
 
     for (const exclusion of input.exclusions) {
+      // Pre-filter signed change orders matching this exclusion description once
+      // rather than re-tokenizing inside the codeActivities loop.
+      const candidateChangeOrders = input.changeOrders.filter(co =>
+        co.signedDate != null &&
+        matchExclusionToDelivery(exclusion, `${co.title} ${co.description}`) != null
+      )
+
       // Skip exclusions with no significant tokens (e.g. generic boilerplate).
       // `matchExclusionToDelivery` requires >= 1 shared significant token,
       // so we just call it on every delivery record — if there's no overlap,
@@ -68,8 +75,7 @@ export const scopeExpansionRule: Rule = {
         // Heuristic: a change order whose title/description overlaps
         // with the exclusion description. (Deterministic token overlap —
         // not great, but the fuzzy half is §9.1's embedding job.)
-        const hasCoveringChangeOrder = input.changeOrders.some(co =>
-          matchExclusionToDelivery(exclusion, `${co.title} ${co.description}`) != null &&
+        const hasCoveringChangeOrder = candidateChangeOrders.some(co =>
           co.signedDate != null && co.signedDate <= activity.timestamp
         )
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   parseUpload,
   parseCsvMatrix,
@@ -239,5 +239,84 @@ describe('mapInvoiceLines + groupInvoices', () => {
   it('exposes the format contract for humans', () => {
     expect(expectedColumns('jira-tickets')).toContain('key')
     expect(expectedColumns('invoice-lines')[0]).toMatch(/invoice/)
+  })
+})
+
+describe('commitTickets and commitCodeActivities batching and scoping', () => {
+  it('batches new tickets with createMany and scopes query by candidate externalIds', async () => {
+    const { commitTickets } = await import('../../src/lib/ingest/commit')
+
+    const findManyMock = vi.fn().mockResolvedValue([
+      { externalId: 'TICK-1' },
+    ])
+    const updateMock = vi.fn().mockResolvedValue({})
+    const createManyMock = vi.fn().mockResolvedValue({ count: 2 })
+
+    const mockTx = {
+      ticket: {
+        findMany: findManyMock,
+        update: updateMock,
+        createMany: createManyMock,
+      },
+    } as unknown as Parameters<typeof commitTickets>[0]
+
+    const tickets = [
+      { externalId: 'TICK-1', title: 'Ticket 1 updated', type: 'bug', status: 'closed', assignee: 'alice', externalCreated: null, externalUpdated: null, description: null },
+      { externalId: 'TICK-2', title: 'Ticket 2 new', type: 'task', status: 'open', assignee: 'bob', externalCreated: null, externalUpdated: null, description: null },
+      { externalId: 'TICK-3', title: 'Ticket 3 new', type: 'task', status: 'open', assignee: null, externalCreated: null, externalUpdated: null, description: null },
+    ]
+
+    const res = await commitTickets(mockTx, 'proj-1', 'tenant-1', tickets)
+
+    expect(findManyMock).toHaveBeenCalledWith({
+      where: {
+        projectId: 'proj-1',
+        externalId: { in: ['TICK-1', 'TICK-2', 'TICK-3'] },
+      },
+      select: { externalId: true },
+    })
+    expect(updateMock).toHaveBeenCalledTimes(1)
+    expect(createManyMock).toHaveBeenCalledTimes(1)
+    expect(createManyMock).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({ externalId: 'TICK-2', projectId: 'proj-1', tenantId: 'tenant-1' }),
+        expect.objectContaining({ externalId: 'TICK-3', projectId: 'proj-1', tenantId: 'tenant-1' }),
+      ]),
+    })
+    expect(res).toEqual({ created: 2, updated: 1 })
+  })
+
+  it('scopes code activity query and dedupes on ref', async () => {
+    const { commitCodeActivities } = await import('../../src/lib/ingest/commit')
+
+    const findManyMock = vi.fn().mockResolvedValue([
+      { ref: 'sha-existing' },
+    ])
+    const createManyMock = vi.fn().mockResolvedValue({ count: 1 })
+
+    const mockTx = {
+      codeActivity: {
+        findMany: findManyMock,
+        createMany: createManyMock,
+      },
+    } as unknown as Parameters<typeof commitCodeActivities>[0]
+
+    const activities = [
+      { ref: 'sha-existing', type: 'commit', title: 'Old commit', author: 'alice', timestamp: new Date(), additions: 5, deletions: 2, filesChanged: 1, url: null },
+      { ref: 'sha-new', type: 'commit', title: 'New commit', author: 'bob', timestamp: new Date(), additions: 10, deletions: 1, filesChanged: 2, url: null },
+      { ref: 'sha-new', type: 'commit', title: 'Duplicate in batch', author: 'bob', timestamp: new Date(), additions: 10, deletions: 1, filesChanged: 2, url: null },
+    ]
+
+    const res = await commitCodeActivities(mockTx, 'proj-1', 'tenant-1', activities)
+
+    expect(findManyMock).toHaveBeenCalledWith({
+      where: {
+        projectId: 'proj-1',
+        ref: { in: ['sha-existing', 'sha-new'] },
+      },
+      select: { ref: true },
+    })
+    expect(createManyMock).toHaveBeenCalledTimes(1)
+    expect(res).toEqual({ created: 1, duplicates: 2 })
   })
 })

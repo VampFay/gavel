@@ -74,15 +74,13 @@ export const PATCH = withErrorHandler(async (req: NextRequest, ctx: { params: Pr
   if (name !== undefined) data.name = name
   if (status !== undefined) data.status = status
 
-  const [updated] = await db.$transaction([
-    db.user.update({
-      where: { id: target.id },
-      data: {
-        ...data,
-        ...(revokeWorthy ? { tokenEpoch: { increment: 1 } } : {}),
-      },
-    }),
-  ])
+  const updated = await db.user.update({
+    where: { id: target.id },
+    data: {
+      ...data,
+      ...(revokeWorthy ? { tokenEpoch: { increment: 1 } } : {}),
+    },
+  })
 
   if (revokeWorthy) invalidatePrincipal(target.id)
 

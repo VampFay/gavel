@@ -52,7 +52,7 @@ function makeKeyedFakeStore(windowMs: number) {
         if (existing) existing.count += 1
         else rows.set(k, { windowStart, count: 1 })
       },
-      async readCounters(key: string, windowStart: Date) {
+      async readCounters(key: string, windowStart: Date, _windowMs?: number) {
         const prevStart = new Date(Math.floor(windowStart.getTime() / windowMs) * windowMs - windowMs)
         const curr = rows.get(`${key}@${windowStart.getTime()}`)
         const prev = rows.get(`${key}@${prevStart.getTime()}`)
@@ -98,5 +98,30 @@ describe('db-mode fixed windows (injected fake store)', () => {
     expect(effectiveCount(base + 45_000, W, 0, 3)).toBeLessThan(2)
     // 15s in: 0 + 3x0.75 = 2.25 >= 2 → still blocked.
     expect(effectiveCount(base + 15_000, W, 0, 3)).toBeGreaterThanOrEqual(2)
+  })
+
+  it('default deps readCounters spans windowStart minus windowMs', async () => {
+    let capturedGte: Date | null = null
+    const dbModule = await import('../../src/lib/db')
+    const origFindMany = dbModule.db.rateLimitCounter.findMany
+    const mockFindMany = vi.fn().mockImplementation(({ where }: { where: { windowStart: { gte: Date } } }) => {
+      capturedGte = where.windowStart.gte
+      return Promise.resolve([])
+    })
+    ;(dbModule.db.rateLimitCounter as unknown as { findMany: unknown }).findMany = mockFindMany
+
+    try {
+      __setRateLimitStoreDepsForTests(null) // resets to defaultDeps()
+      const { checkRateLimit } = await import('../../src/lib/rate-limit-store')
+      process.env.GAVEL_RATE_LIMIT_STORE = 'db'
+      const W = 15 * 60_000
+      const winStart = new Date(Math.floor(Date.now() / W) * W)
+      await checkRateLimit('test-key', 10, W)
+      expect(capturedGte).toEqual(new Date(winStart.getTime() - W))
+    } finally {
+      process.env.GAVEL_RATE_LIMIT_STORE = 'memory'
+      ;(dbModule.db.rateLimitCounter as unknown as { findMany: unknown }).findMany = origFindMany
+      __setRateLimitStoreDepsForTests(null)
+    }
   })
 })

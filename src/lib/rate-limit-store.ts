@@ -46,34 +46,12 @@ export interface RateLimitResult {
 
 type StoreDeps = {
   upsertCounter: (key: string, windowStart: Date) => Promise<void>
-  readCounters: (key: string, windowStart: Date) => Promise<Array<{ windowStart: Date; count: number }>>
+  readCounters: (
+    key: string,
+    windowStart: Date,
+    windowMs: number
+  ) => Promise<Array<{ windowStart: Date; count: number }>>
   sweepOld: (cutoff: Date) => Promise<void>
-}
-
-/** Injectable for unit tests — defaults to the real Prisma table. */
-let deps: StoreDeps = {
-  async upsertCounter(key, windowStart) {
-    await db.rateLimitCounter.upsert({
-      where: { key_windowStart: { key, windowStart } },
-      create: { key, windowStart, count: 1 },
-      update: { count: { increment: 1 } },
-    })
-  },
-  async readCounters(key, windowStart) {
-    const previous = new Date(windowStart.getTime() - 1) // strictly before current window
-    return db.rateLimitCounter.findMany({
-      where: { key, windowStart: { gte: previous } },
-      select: { windowStart: true, count: true },
-      orderBy: { windowStart: 'asc' },
-    })
-  },
-  async sweepOld(cutoff) {
-    await db.rateLimitCounter.deleteMany({ where: { windowStart: { lt: cutoff } } })
-  },
-}
-
-export function __setRateLimitStoreDepsForTests(d: StoreDeps | null): void {
-  deps = d ?? defaultDeps()
 }
 
 function defaultDeps(): StoreDeps {
@@ -85,8 +63,8 @@ function defaultDeps(): StoreDeps {
         update: { count: { increment: 1 } },
       })
     },
-    async readCounters(key, windowStart) {
-      const previous = new Date(windowStart.getTime() - 1)
+    async readCounters(key, windowStart, windowMs) {
+      const previous = new Date(windowStart.getTime() - windowMs)
       return db.rateLimitCounter.findMany({
         where: { key, windowStart: { gte: previous } },
         select: { windowStart: true, count: true },
@@ -97,6 +75,13 @@ function defaultDeps(): StoreDeps {
       await db.rateLimitCounter.deleteMany({ where: { windowStart: { lt: cutoff } } })
     },
   }
+}
+
+/** Injectable for unit tests — defaults to the real Prisma table. */
+let deps: StoreDeps = defaultDeps()
+
+export function __setRateLimitStoreDepsForTests(d: StoreDeps | null): void {
+  deps = d ?? defaultDeps()
 }
 
 function storeMode(): 'memory' | 'db' {
@@ -139,7 +124,7 @@ export async function checkRateLimit(
   }
   const now = Date.now()
   const windowStart = windowStartFor(now, windowMs)
-  const rows = await deps.readCounters(key, windowStart)
+  const rows = await deps.readCounters(key, windowStart, windowMs)
   let current = 0
   let previous = 0
   for (const r of rows) {

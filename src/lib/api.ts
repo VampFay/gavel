@@ -21,7 +21,7 @@ import type { ZodError } from 'zod'
 import { runWithTenant, DEMO_TENANT_ID } from './tenant-context'
 import { getRequestPrincipal } from './request-principal'
 import { getEnv } from './env'
-import { runWithRequestId } from './logger'
+import { log, runWithRequestId } from './logger'
 
 // ───────────────────────────── Response envelope ─────────────────────────────
 
@@ -153,7 +153,7 @@ export function withErrorHandler<TArgs extends unknown[]>(
       }
       // Tenant isolation violations are server-side bugs — log loudly.
       if (name === 'TenantContextError') {
-        console.error('[api] tenant context error:', message)
+        log.error('tenant context error', { message })
         return fail('tenant isolation enforced: no tenant context for this request', 500)
       }
       // ConnectorErrors carry user-safe messages + a chosen status
@@ -172,7 +172,10 @@ export function withErrorHandler<TArgs extends unknown[]>(
         return notFound('record not found')
       }
       // Log server-side, return generic message.
-      console.error('[api] unhandled error', err)
+      log.error('unhandled api error', {
+        error: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      })
       return fail('internal server error', 500)
     }
   }
