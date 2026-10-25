@@ -71,6 +71,10 @@ const SCOPED_MODELS = new Set<string>([
   'AuditLog',
 ])
 
+const SCOPED_MODEL_PROPS = new Set<string>(
+  Array.from(SCOPED_MODELS).map(m => m.charAt(0).toLowerCase() + m.slice(1))
+)
+
 /** Read operations whose `where` can be merged with a tenant filter. */
 const WHERE_MERGE_OPS = new Set<string>([
   'findMany',
@@ -368,8 +372,8 @@ const dbProxy = new Proxy({} as PrismaClient, {
       }
     }
 
-    if (!ctx || ctx.unscoped) {
-      // Process-level code: scripts, bootstrap, CLI. Unscoped by design.
+    if (!ctx || ctx.unscoped || !SCOPED_MODEL_PROPS.has(prop)) {
+      // Process-level code (CLI/scripts) or platform-level unscoped tables (User, Tenant, RateLimitCounter).
       // NOTE on PostgreSQL: this path connects as gavel_app WITHOUT a
       // tenant GUC, so RLS hides every tenant-table row (fail-closed).
       // System maintenance that must read/write tenant tables uses the
@@ -377,7 +381,7 @@ const dbProxy = new Proxy({} as PrismaClient, {
       return Reflect.get(guarded as object, prop)
     }
     if (ctx.tenantId === null) {
-      // A request-context WITHOUT a tenant — fail closed.
+      // A request-context WITHOUT a tenant attempting to query a scoped model — fail closed.
       throw new TenantContextError(
         'tenant context is required for this query but none was established ' +
         '(tenantless user or anonymous request) — refusing to run unscoped'
