@@ -58,9 +58,6 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
 }, {
   ignores: [
     "node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "skills",
-    // Quarantined dead scaffold (unreferenced shadcn/ui components, legacy
-    // experiments) — excluded from lint AND tsconfig for the same reason.
-    "scripts/orphaned/**",
     // One-shot document generation scripts (CommonJS by design — they run
     // under plain `node`, not the app's ESM toolchain).
     "scripts/plan-gen/**",
