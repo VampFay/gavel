@@ -139,11 +139,25 @@ per customer organisation, and never share users across tenants.
   credentials; each project's GitHub/Jira config must be re-entered
   (config survives, only the sealed token needs re-saving).
 
-## 5. What is deliberately NOT solved here
+## 5. Docker Deployment
 
-- **Email delivery** — invite/reset links are returned to the admin to
-  deliver over their own channel. Wire SMTP + a mailer when product
-  velocity demands it; the token machinery needs no changes.
+A multi-stage, non-root `Dockerfile` is provided for containerized production deployment (Fly.io, Railway, Render, AWS ECS, GCP Cloud Run, Kubernetes):
+
+```bash
+# Build the container
+docker build -t gavel:latest .
+
+# Run container with production env
+docker run -d \
+  --name gavel \
+  -p 3000:3000 \
+  --env-file .env.production \
+  gavel:latest
+```
+
+## 6. What is deliberately NOT solved here
+
+- **Transactional email delivery** — fully wired in `src/lib/email.ts` (Resend API or SMTP). Provide `RESEND_API_KEY` or `SMTP_*` env vars. In local/dev environments it automatically falls back to clean console sink logging.
 - **SSO (Google/Okta)** — the auth layer is a hand-rolled, auditable
   credentials flow. When an enterprise customer demands SAML/OIDC, add
   `next-auth` and replace `signToken`/`verifyToken`.
@@ -155,7 +169,7 @@ per customer organisation, and never share users across tenants.
   `REVOKE UPDATE` on `AuditLog` for defense-in-depth when a compliance
   auditor asks.
 
-## 6. Regenerating the Postgres schema / migration
+## 7. Regenerating the Postgres schema / migration
 
 When `prisma/schema.prisma` changes:
 
