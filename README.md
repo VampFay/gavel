@@ -65,7 +65,7 @@ For production, copy `.env.production.example` and follow `docs/DEPLOYMENT.md`.
 | `bun run dev` | dev server on :3000 |
 | `bun run build` / `bun run start` | standalone production build / serve |
 | `bun run lint` / `bun run typecheck` | ESLint / `tsc --noEmit` (strict) |
-| `bun run test` | 276 unit tests (Vitest) |
+| `bun run test` | 346 unit tests across 22 suites (Vitest) |
 | `bun run db:push` / `db:generate` | Prisma schema ops (dev provider / regenerate client per DATABASE_URL protocol) |
 | `bun run db:push:pg` / `migrate:deploy` | PostgreSQL schema push / apply committed migrations in production |
 | `bun run schema:check` | CI gate: committed `schema.postgres.prisma` in sync with the source schema |
@@ -73,7 +73,8 @@ For production, copy `.env.production.example` and follow `docs/DEPLOYMENT.md`.
 
 ## Verification
 
-- **Unit**: `bun run test` — formatters, Zod schemas, env parsing, finding state machine, reconciliation engine, rate limiter (+db store), ingestion parser + mappers, connector mapping + credential crypto, tenant context, request principal, provisioning policy, SSRF-guarded source fetch, PG schema sync
+- **Unit**: `bun run test` — 346 unit tests passing with 0 failures: cryptographic key derivation, sliding-window rate limit store, non-blocking async scrypt, engine rules & entity resolution, batch ingest commit, finding state machine, SSRF-guarded pinned fetch, tenant isolation, and session revocation
+- **End-to-End Simulation Drill**: `bun run scripts/thorough-simulation.ts` — automated end-to-end simulation executing both AI Agent workflows (programmatic API discovery, idempotent reconciliation, evidence ingestion) and Real Human User workflows (credential login, dashboard review, finding queue triage, escalation/approval/dismissal state transitions, client onboarding, and audit log verification)
 - **Live harness**: `scripts/live-audit.ts` — 78 assertions exercising every API route, role guard, finding state machine, idempotent reconcile, and real LLM extraction against a running server
 - **Production-fixes harness**: `scripts/verify-production-fixes.sh` — 18 end-to-end checks against a running server: tenant bootstrap via CLI, invite acceptance, cross-tenant isolation (zero cross-tenant rows, cross-tenant ids → 404), role enforcement, instant revocation on disable, live GitHub connector sync + idempotent re-sync, deep health
 - **Self-heal harness**: `scripts/verify-selfheal.ts` — wipes users / the whole DB against a running server and proves login restores the documented demo accounts (and demo dataset on an empty DB) without a manual reseed; `scripts/wipe-db.ts` is the standalone wipe helper
