@@ -2,20 +2,13 @@
 // compatibility with components that import everything from this module.
 export { cn } from './utils'
 
+const inrFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+
 export function formatINR(n: number | null | undefined): string {
   if (n == null || !isFinite(n)) return '—'
-  // Indian numbering: ₹1,23,456
   const sign = n < 0 ? '-' : ''
   const abs = Math.abs(Math.round(n))
-  if (abs === 0) return '₹0'
-  const str = abs.toString()
-  let last3 = str.slice(-3)
-  let rest = str.slice(0, -3)
-  if (rest) {
-    rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',')
-    last3 = ',' + last3
-  }
-  return `${sign}₹${rest}${last3}`
+  return `${sign}₹${inrFormatter.format(abs)}`
 }
 
 export function formatINRCompact(n: number | null | undefined): string {

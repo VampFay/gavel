@@ -123,9 +123,13 @@ export function findMilestoneDelivery(
   const strong: EngineCodeActivity[] = []
   const weak: EngineCodeActivity[] = []
   if (milestone.externalId) {
+    const strongSet = new Set<EngineCodeActivity>()
     // Strong match: externalId mentioned in the title as an ID token.
     for (const a of ctx.codeActivities) {
-      if (containsIdToken(a.title, milestone.externalId)) strong.push(a)
+      if (containsIdToken(a.title, milestone.externalId)) {
+        strong.push(a)
+        strongSet.add(a)
+      }
     }
 
     // Weak match: >= 2 shared significant tokens with the milestone
@@ -133,7 +137,7 @@ export function findMilestoneDelivery(
     if (milestone.description) {
       const descTokens = new Set(tokenize(milestone.description))
       for (const a of ctx.codeActivities) {
-        if (strong.includes(a)) continue // already matched strongly
+        if (strongSet.has(a)) continue // already matched strongly
         const titleTokens = tokenize(a.title)
         const shared = titleTokens.filter(t => descTokens.has(t))
         // Dedupe shared tokens (title may repeat a token).

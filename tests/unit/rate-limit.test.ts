@@ -62,6 +62,17 @@ describe('rateLimitStatus / recordRateLimitHit', () => {
     expect(blocked.allowed).toBe(false)
     expect(blocked.retryAfterSec).toBeGreaterThanOrEqual(1)
   })
+
+  it('prunes expired hits from the key history', () => {
+    recordRateLimitHit('prune-test', 60_000)
+    vi.advanceTimersByTime(65_000) // past the window
+    // Status check should prune the expired hit
+    const res = rateLimitStatus('prune-test', 5, 60_000)
+    expect(res.allowed).toBe(true)
+    // Recording a new hit should maintain a pruned array
+    recordRateLimitHit('prune-test', 60_000)
+    expect(rateLimitStatus('prune-test', 5, 60_000).allowed).toBe(true)
+  })
 })
 
 describe('clientIpFrom', () => {

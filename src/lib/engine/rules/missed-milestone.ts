@@ -47,6 +47,13 @@ export const missedMilestoneRule: Rule = {
     const findings: FindingDraft[] = []
     let considered = 0
 
+    // Billing record — latest invoice (if any) used when documenting absence
+    const latestInvoice = input.invoices.length > 0
+      ? input.invoices
+          .slice()
+          .sort((a, b) => b.issueDate.getTime() - a.issueDate.getTime())[0]
+      : null
+
     for (const milestone of input.milestones) {
       considered++
       if (!milestone.externalId) continue // can't link delivery without externalId
@@ -150,9 +157,6 @@ export const missedMilestoneRule: Rule = {
 
       // Billing record — absence is the finding. Document the latest invoice
       // (if any) as "doesn't contain this milestone" evidence.
-      const latestInvoice = input.invoices
-        .slice()
-        .sort((a, b) => b.issueDate.getTime() - a.issueDate.getTime())[0]
       if (latestInvoice) {
         evidence.push({
           evidenceType: 'billing_record',

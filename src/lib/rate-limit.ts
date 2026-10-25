@@ -39,7 +39,12 @@ export function rateLimitStatus(
 ): RateLimitResult {
   const now = Date.now()
   const cutoff = now - windowMs
-  const hits = (buckets.get(key) ?? []).filter(t => t > cutoff)
+  const existing = buckets.get(key)
+  const hits = (existing ?? []).filter(t => t > cutoff)
+  if (existing && hits.length !== existing.length) {
+    if (hits.length === 0) buckets.delete(key)
+    else buckets.set(key, hits)
+  }
   const oldest = hits[0]
   if (hits.length >= max && oldest !== undefined) {
     const releaseMs = oldest + windowMs - now
@@ -49,9 +54,10 @@ export function rateLimitStatus(
 }
 
 /** Write: record an attempt on `key` (call this on FAILED attempts). */
-export function recordRateLimitHit(key: string): void {
+export function recordRateLimitHit(key: string, windowMs?: number): void {
   const now = Date.now()
-  const hits = buckets.get(key) ?? []
+  const cutoff = now - (windowMs ?? 15 * 60_000)
+  const hits = (buckets.get(key) ?? []).filter(t => t > cutoff)
   hits.push(now)
   buckets.set(key, hits)
   if (buckets.size > 1000) gc(now)

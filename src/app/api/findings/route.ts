@@ -63,7 +63,7 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
       updatedAt: true,
       reviewedAt: true,
     },
-    orderBy: [{ confidenceScore: 'desc' }, { impactAmount: 'desc' }],
+    orderBy: [{ confidenceScore: 'desc' }, { impactAmount: 'desc' }, { id: 'desc' }],
     take: limit + 1, // +1 to detect "has next page"
     ...(cursor
       ? { cursor: { id: cursor }, skip: 1 }

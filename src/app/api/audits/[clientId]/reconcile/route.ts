@@ -216,111 +216,164 @@ export const POST = withErrorHandler(
     let adopted = 0
 
     await db.$transaction(async tx => {
-      for (const draft of output.findings) {
-        let match = await tx.finding.findUnique({
-          where: { signature: draft.signature },
-        })
-
-        if (!match) {
-          // One-time adoption of pre-signature rows (upgrade path).
-          const legacy = await tx.finding.findFirst({
-            where: {
-              contractId: contract.id,
-              type: draft.type,
-              title: draft.title,
-              signature: null,
-            },
+      const allSignatures = output.findings.map(f => f.signature)
+      const existingFindings = allSignatures.length > 0
+        ? await tx.finding.findMany({
+            where: { signature: { in: allSignatures } },
           })
-          if (legacy) {
-            await tx.finding.update({
-              where: { id: legacy.id },
-              data: { signature: draft.signature },
-            })
-            match = { ...legacy, signature: draft.signature }
-            adopted++
+        : []
+      const matchMap = new Map<string, (typeof existingFindings)[0]>()
+      for (const ef of existingFindings) {
+        if (ef.signature) matchMap.set(ef.signature, ef)
+      }
+
+      // Check if any drafts need legacy adoption (pre-signature rows)
+      const unmatchedDrafts = output.findings.filter(f => !matchMap.has(f.signature))
+      if (unmatchedDrafts.length > 0) {
+        const legacyCandidates = await tx.finding.findMany({
+          where: {
+            contractId: contract.id,
+            signature: null,
+          },
+        })
+        if (legacyCandidates.length > 0) {
+          const legacyMap = new Map<string, (typeof legacyCandidates)[0]>()
+          for (const lf of legacyCandidates) {
+            legacyMap.set(`${lf.type}::${lf.title}`, lf)
+          }
+          for (const draft of unmatchedDrafts) {
+            const key = `${draft.type}::${draft.title}`
+            const legacy = legacyMap.get(key)
+            if (legacy) {
+              await tx.finding.update({
+                where: { id: legacy.id },
+                data: { signature: draft.signature },
+              })
+              const updatedLegacy = { ...legacy, signature: draft.signature }
+              matchMap.set(draft.signature, updatedLegacy)
+              legacyMap.delete(key) // Don't match the same legacy twice
+              adopted++
+            }
           }
         }
+      }
 
+      // Partition into updates vs creates
+      const toUpdate: Array<{ matchId: string; draft: (typeof output.findings)[0] }> = []
+      const toCreate: Array<(typeof output.findings)[0]> = []
+
+      for (const draft of output.findings) {
+        const match = matchMap.get(draft.signature)
         if (match) {
           if (match.status !== 'pending_review') {
             // Reviewer has acted on this finding — preserve their decision.
             skipped++
             continue
           }
-          // Update: wipe old evidence + insert new.
-          await tx.findingEvidence.deleteMany({ where: { findingId: match.id } })
-          if (draft.evidence.length) {
-            await tx.findingEvidence.createMany({
-              data: draft.evidence.map(e => ({
-                tenantId,
-                findingId: match.id,
-                evidenceType: e.evidenceType,
-                source: e.source,
-                refId: e.refId,
-                title: e.title,
-                detail: e.detail,
-                timestamp: e.timestamp,
-                weight: e.weight,
-              })),
-            })
-          }
-          await tx.finding.update({
-            where: { id: match.id },
-            data: {
-              // Title syncs to the rule's current wording (the signature,
-              // not the title, is the identity — so this is safe).
-              title: draft.title,
-              summary: draft.summary,
-              impactAmount: toDecimal(draft.impactAmount),
-              confidence: draft.confidence,
-              confidenceScore: draft.confidenceScore,
-              confidenceBreakdown: JSON.stringify(draft.confidenceBreakdown),
-              assessment: draft.assessment,
-              recommendedAction: draft.recommendedAction,
-              contractClause: draft.contractClause,
-              billingState: draft.billingState,
-            },
-          })
-          updated++
+          toUpdate.push({ matchId: match.id, draft })
         } else {
-          // Create new.
-          const newFinding = await tx.finding.create({
-            data: {
-              tenantId,
-              contractId: contract.id,
-              projectId: project.id,
-              type: draft.type,
-              signature: draft.signature,
-              title: draft.title,
-              summary: draft.summary,
-              impactAmount: toDecimal(draft.impactAmount),
-              confidence: draft.confidence,
-              confidenceScore: draft.confidenceScore,
-              confidenceBreakdown: JSON.stringify(draft.confidenceBreakdown),
-              assessment: draft.assessment,
-              recommendedAction: draft.recommendedAction,
-              contractClause: draft.contractClause,
-              billingState: draft.billingState,
-              status: 'pending_review',
-            },
-          })
-          if (draft.evidence.length) {
-            await tx.findingEvidence.createMany({
-              data: draft.evidence.map(e => ({
-                tenantId,
-                findingId: newFinding.id,
-                evidenceType: e.evidenceType,
-                source: e.source,
-                refId: e.refId,
-                title: e.title,
-                detail: e.detail,
-                timestamp: e.timestamp,
-                weight: e.weight,
-              })),
-            })
-          }
-          created++
+          toCreate.push(draft)
         }
+      }
+
+      // Batch wipe old evidence for all updated findings in a single query
+      if (toUpdate.length > 0) {
+        await tx.findingEvidence.deleteMany({
+          where: { findingId: { in: toUpdate.map(u => u.matchId) } },
+        })
+      }
+
+      type EvidenceInsert = {
+        tenantId: string
+        findingId: string
+        evidenceType: string
+        source: string
+        refId: string | null
+        title: string
+        detail: string | null
+        timestamp: Date | null
+        weight: number
+      }
+      const allEvidence: EvidenceInsert[] = []
+
+      // Perform updates
+      for (const { matchId, draft } of toUpdate) {
+        await tx.finding.update({
+          where: { id: matchId },
+          data: {
+            // Title syncs to the rule's current wording (the signature,
+            // not the title, is the identity — so this is safe).
+            title: draft.title,
+            summary: draft.summary,
+            impactAmount: toDecimal(draft.impactAmount),
+            confidence: draft.confidence,
+            confidenceScore: draft.confidenceScore,
+            confidenceBreakdown: JSON.stringify(draft.confidenceBreakdown),
+            assessment: draft.assessment,
+            recommendedAction: draft.recommendedAction,
+            contractClause: draft.contractClause,
+            billingState: draft.billingState,
+          },
+        })
+        for (const e of draft.evidence) {
+          allEvidence.push({
+            tenantId,
+            findingId: matchId,
+            evidenceType: e.evidenceType,
+            source: e.source,
+            refId: e.refId,
+            title: e.title,
+            detail: e.detail,
+            timestamp: e.timestamp,
+            weight: e.weight,
+          })
+        }
+        updated++
+      }
+
+      // Perform creates
+      for (const draft of toCreate) {
+        const newFinding = await tx.finding.create({
+          data: {
+            tenantId,
+            contractId: contract.id,
+            projectId: project.id,
+            type: draft.type,
+            signature: draft.signature,
+            title: draft.title,
+            summary: draft.summary,
+            impactAmount: toDecimal(draft.impactAmount),
+            confidence: draft.confidence,
+            confidenceScore: draft.confidenceScore,
+            confidenceBreakdown: JSON.stringify(draft.confidenceBreakdown),
+            assessment: draft.assessment,
+            recommendedAction: draft.recommendedAction,
+            contractClause: draft.contractClause,
+            billingState: draft.billingState,
+            status: 'pending_review',
+          },
+        })
+        for (const e of draft.evidence) {
+          allEvidence.push({
+            tenantId,
+            findingId: newFinding.id,
+            evidenceType: e.evidenceType,
+            source: e.source,
+            refId: e.refId,
+            title: e.title,
+            detail: e.detail,
+            timestamp: e.timestamp,
+            weight: e.weight,
+          })
+        }
+        created++
+      }
+
+      // Batch insert all evidence across both updated and created findings
+      if (allEvidence.length > 0) {
+        await tx.findingEvidence.createMany({
+          data: allEvidence,
+        })
       }
 
       // Single audit-log entry for the engine run (not per-finding —

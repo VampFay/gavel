@@ -39,16 +39,35 @@ export async function commitTickets(
   tenantId: string,
   tickets: MappedTicket[]
 ): Promise<TicketCommitResult> {
+  const candidateIds = Array.from(new Set(tickets.map(t => t.externalId)))
+  if (candidateIds.length === 0) {
+    return { created: 0, updated: 0 }
+  }
+
   const existing = await tx.ticket.findMany({
-    where: { projectId },
+    where: { projectId, externalId: { in: candidateIds } },
     select: { externalId: true },
   })
   const known = new Set(existing.map(t => t.externalId))
 
-  let created = 0
+  type TicketRow = {
+    tenantId: string
+    projectId: string
+    externalId: string
+    title: string
+    type: string | null
+    status: string
+    assignee: string | null
+    externalCreated: Date | null
+    externalUpdated: Date | null
+    description: string | null
+  }
+
+  const toCreate = new Map<string, TicketRow>()
   let updated = 0
+
   for (const t of tickets) {
-    const data = {
+    const data: TicketRow = {
       tenantId,
       projectId,
       externalId: t.externalId,
@@ -60,19 +79,27 @@ export async function commitTickets(
       externalUpdated: t.externalUpdated,
       description: t.description,
     }
+
     if (known.has(t.externalId)) {
       await tx.ticket.update({
         where: { projectId_externalId: { projectId, externalId: t.externalId } },
         data,
       })
       updated++
+    } else if (toCreate.has(t.externalId)) {
+      toCreate.set(t.externalId, data)
+      updated++
     } else {
-      await tx.ticket.create({ data })
-      known.add(t.externalId)
-      created++
+      toCreate.set(t.externalId, data)
     }
   }
-  return { created, updated }
+
+  const createdItems = Array.from(toCreate.values())
+  if (createdItems.length > 0) {
+    await tx.ticket.createMany({ data: createdItems })
+  }
+
+  return { created: createdItems.length, updated }
 }
 
 /** Insert code activities, deduping on ref within the project. */
@@ -82,8 +109,13 @@ export async function commitCodeActivities(
   tenantId: string,
   activities: MappedCodeActivity[]
 ): Promise<ActivityCommitResult> {
+  const candidateRefs = Array.from(new Set(activities.map(a => a.ref)))
+  if (candidateRefs.length === 0) {
+    return { created: 0, duplicates: 0 }
+  }
+
   const existing = await tx.codeActivity.findMany({
-    where: { projectId },
+    where: { projectId, ref: { in: candidateRefs } },
     select: { ref: true },
   })
   const known = new Set(existing.map(a => a.ref))
