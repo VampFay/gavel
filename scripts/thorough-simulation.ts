@@ -6,7 +6,7 @@
  *   2. Real Human User Workflows (login, review queue triage, intake modal, audit logging)
  */
 
-import { $ } from 'bun'
+import { execSync } from 'node:child_process'
 
 const BASE_URL = 'http://localhost:3005'
 
@@ -51,7 +51,7 @@ async function runSimulation() {
   console.log('=======================================================\x1b[0m')
 
   logStep('Environment', 'Resetting database to pristine seeded baseline')
-  await $`bun run scripts/seed.ts`.quiet()
+  execSync('bun run scripts/seed.ts', { stdio: 'ignore' })
 
   // ──────────────────────────────────────────────────────────────────────────
   // PHASE 1: AI AGENT WORKFLOWS
@@ -78,7 +78,7 @@ async function runSimulation() {
     assert(status === 200 && body.ok === true, 'Admin login succeeded')
     const setCookie = headers.get('set-cookie')
     assert(Boolean(setCookie), 'Session cookie returned')
-    agentCookies = setCookie!.split(';')[0]
+    agentCookies = setCookie?.split(';')[0] ?? ''
     console.log(`    Authenticated as: ${(body.user as { email: string }).email} [${(body.user as { role: string }).role}]`)
   }
 
@@ -90,10 +90,11 @@ async function runSimulation() {
     const { status, body } = await request('/api/audits', { method: 'GET' }, agentCookies)
     assert(status === 200 && body.ok === true, 'Audits fetched')
     const audits = body.audits as Array<{ clientId: string; clientName: string; contractId: string | null }>
-    assert(audits.length > 0, 'Found at least one client audit snapshot')
-    clientId = audits[0].clientId
-    contractId = audits[0].contractId ?? ''
-    console.log(`    Selected Audit Target: "${audits[0].clientName}" (Client ID: ${clientId}, Contract ID: ${contractId})`)
+    const firstAudit = audits[0]
+    assert(Boolean(firstAudit), 'Found at least one client audit snapshot')
+    clientId = firstAudit!.clientId
+    contractId = firstAudit!.contractId ?? ''
+    console.log(`    Selected Audit Target: "${firstAudit!.clientName}" (Client ID: ${clientId}, Contract ID: ${contractId})`)
   }
 
   // 1.4 Triggering Forensic Reconciliation Engine
@@ -175,7 +176,7 @@ ENG-502,Data pipeline integration with EHR,done,alex.kumar,2025-02-05,2025-02-18
     assert(status === 200 && body.ok === true, 'Reviewer login succeeded')
     const setCookie = headers.get('set-cookie')
     assert(Boolean(setCookie), 'Session cookie returned')
-    humanCookies = setCookie!.split(';')[0]
+    humanCookies = setCookie?.split(';')[0] ?? ''
     console.log(`    Logged in as: ${(body.user as { name: string }).name} (${(body.user as { email: string }).email})`)
   }
 
@@ -209,10 +210,13 @@ ENG-502,Data pipeline integration with EHR,done,alex.kumar,2025-02-05,2025-02-18
     const { status, body } = await request('/api/findings?limit=10&status=pending_review', { method: 'GET' }, humanCookies)
     assert(status === 200 && body.ok === true, 'Findings queue loaded')
     const findings = body.findings as Array<{ id: string; title: string; status: string; confidence: string; impactAmount: number }>
-    assert(findings.length >= 3, 'Found items in review queue')
-    findingToEscalate = findings[0].id
-    findingToApprove = findings[1].id
-    findingToDismiss = findings[2].id
+    const firstFinding = findings[0]
+    const secondFinding = findings[1]
+    const thirdFinding = findings[2]
+    assert(Boolean(firstFinding && secondFinding && thirdFinding), 'Found items in review queue')
+    findingToEscalate = firstFinding!.id
+    findingToApprove = secondFinding!.id
+    findingToDismiss = thirdFinding!.id
     console.log(`    Total Findings in View: ${findings.length}`)
     console.log(`    Candidate Findings Selected for Triage: [${findingToEscalate}, ${findingToApprove}, ${findingToDismiss}]`)
   }
@@ -359,8 +363,9 @@ EXCLUSIONS:
     assert(status === 200 && body.ok === true, 'Monitoring telemetry loaded')
     const monitored = (body.monitored || []) as Array<{ projectName: string; clientName: string; alerts: unknown[] }>
     console.log(`    Monitored Projects: ${monitored.length}`)
-    if (monitored.length > 0) {
-      console.log(`    Active Track: "${monitored[0].projectName}" (${monitored[0].clientName}) — Alerts on file: ${monitored[0].alerts?.length ?? 0}`)
+    const firstMonitored = monitored[0]
+    if (firstMonitored) {
+      console.log(`    Active Track: "${firstMonitored.projectName}" (${firstMonitored.clientName}) — Alerts on file: ${firstMonitored.alerts?.length ?? 0}`)
     }
   }
 
