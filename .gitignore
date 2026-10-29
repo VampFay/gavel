@@ -92,3 +92,9 @@ scratch/
 *.token
 *.key
 *.cert
+
+# Confidential Go-To-Market & Commercial strategy
+GTM/
+/GTM/
+*.pdf
+
