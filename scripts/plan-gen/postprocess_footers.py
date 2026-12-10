@@ -14,8 +14,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-DOC = Path("/home/z/my-project/download/GAVEL-Production-Readiness-and-Deployment-Plan.docx")
-TMP = Path("/home/z/my-project/scripts/plan-gen/_docx_tmp")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DOC = REPO_ROOT / "download" / "GAVEL-Production-Readiness-and-Deployment-Plan.docx"
+TMP = Path(__file__).resolve().parent / "_docx_tmp"
 
 def main():
     if TMP.exists():

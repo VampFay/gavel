@@ -15,7 +15,8 @@
 #   7. cross-tenant id masking (404, not data)
 
 set -uo pipefail
-cd /home/z/my-project
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${SCRIPT_DIR}/.."
 
 REPORT=/tmp/gavel-verify.md
 : > "$REPORT"

@@ -1,5 +1,11 @@
 # GAVEL
 
+[![CI](https://github.com/VampFay/gavel/actions/workflows/ci.yml/badge.svg)](https://github.com/VampFay/gavel/actions/workflows/ci.yml)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-SQLite%20%2F%20PostgreSQL-2D3748?logo=prisma&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-unit%20suite-6E9F18?logo=vitest&logoColor=white)
+
 **GAVEL cross-examines your SOW, your delivery evidence (GitHub/Jira), and your invoices — then issues a verdict on every billed dollar.**
 
 A forensic reconciliation workbench for dev/IT services firms. It reads what was *contracted* (SOW line items, rate cards, milestones, exclusions, change-order policy), what was *actually built* (commits, PRs, ticket state), and what was *invoiced* — then surfaces the gap as an evidence-backed finding a human reviews, approves, and bills. Nothing is auto-billed: **the product proposes, a human asserts.**
@@ -10,6 +16,34 @@ A forensic reconciliation workbench for dev/IT services firms. It reads what was
 - Immutable audit log on every action; role-based access control (admin / reviewer / viewer)
 
 **Status:** Phase 2 — deployable to real organisations (see `docs/DEPLOYMENT.md`). Multi-tenant with enforced row scoping (every data model carries `tenantId`; the Prisma client layer scopes queries per-request via AsyncLocalStorage and fails closed). Ingestion is dual-path: contracts arrive by paste, file upload, or **direct fetch** (any published https URL, or a file inside a GitHub repo — SSRF-guarded server-side fetch into the same human-review pipeline); delivery + billing evidence arrives via CSV/JSON upload or **saved live connectors** (GitHub, Jira — credentials sealed with AES-256-GCM, synced on demand or on schedule). User provisioning with invite/reset purpose tokens and instant revocation (token epochs). Dual data layer: SQLite for dev, managed PostgreSQL for production (committed migrations, `prisma migrate deploy`).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources["1. Ingestion"]
+        SOW["SOW Ingestion (Paste, Upload, SSRF-Guarded URL)"]
+        CONN["GitHub & Jira Connectors (AES-256-GCM, CSV/JSON)"]
+        INV["Invoices & Rate Cards (CSV/JSON, Decimal Ledger)"]
+    end
+
+    subgraph Engine["2. Reconciliation Engine"]
+        RULES["Deterministic Rules (Milestones, Scope, Overages)"]
+        CONF["4-Pillar Confidence Engine (Contract, Delivery, Auth, Billing)"]
+    end
+
+    subgraph Verdict["3. Governance & Audit"]
+        REVIEW["Human Review Queue (Approve, Escalate, Dismiss)"]
+        AUDIT["Immutable Audit Log (Tenant-Scoped + RLS)"]
+    end
+
+    SOW --> RULES
+    CONN --> RULES
+    INV --> RULES
+    RULES --> CONF
+    CONF --> REVIEW
+    REVIEW --> AUDIT
+```
 
 ## Stack
 

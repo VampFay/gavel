@@ -11,7 +11,8 @@
 # need them in the archive.
 set -euo pipefail
 
-REPO=/home/z/my-project
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "${SCRIPT_DIR}/.." && pwd)"
 STAGE="$REPO/.release-staging"
 OUT="$REPO/download/GAVEL-release.zip"
 DL="$REPO/download"

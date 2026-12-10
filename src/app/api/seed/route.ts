@@ -27,8 +27,8 @@ export const dynamic = 'force-dynamic'
  *      is written against the POST-SEED user (looked up by email — the demo
  *      seed recreates the same accounts). If the account no longer exists,
  *      actorId is null and the email string carries the attribution.
- *   6. cwd is process.cwd() (was: hardcoded /home/z/my-project — broke any
- *      deployment rooted elsewhere). Resolves to the app root under both
+ *   6. cwd is process.cwd() (avoiding any hardcoded workspace path that would
+ *      break deployments rooted elsewhere). Resolves to the app root under both
  *      `next dev` and the standalone production server.
  */
 export const POST = withErrorHandler(async (_req: Request) => {

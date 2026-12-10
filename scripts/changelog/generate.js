@@ -9,11 +9,12 @@ const {
   TableOfContents, PageBreak, LevelFormat,
 } = require("docx");
 const fs = require("fs");
+const path = require("path");
 
 const part1 = require("./content-part1.js");
 const part2 = require("./content-part2.js");
 
-const OUT = "/home/z/my-project/download/GAVEL-Change-Log-English.docx";
+const OUT = path.resolve(__dirname, "../../download/GAVEL-Change-Log-English.docx");
 
 // ── Palette: DM-1 Deep Cyan (design-system.md) ──
 const P = {

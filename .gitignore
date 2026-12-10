@@ -43,7 +43,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 local-*
-.claude
 .z-ai-config
 *.log
 dev.log
@@ -72,7 +71,7 @@ server.log
 /download/
 /tool-results/
 
-# Worklog & internal AI/agent artifacts
+# Worklog & generated scratch artifacts
 worklog.md
 scripts/vlm-shot*.json
 scripts/search-*.json
@@ -80,12 +79,6 @@ scripts/orphaned/
 scripts/plan-gen/*.pdf
 scripts/plan-gen/*.png
 .pg-embedded/
-
-# Antigravity & Agentic scratch
-.antigravity/
-.gemini/
-brain/
-scratch/
 
 # Credentials & Key material (safety net)
 *.pat

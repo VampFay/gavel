@@ -5,6 +5,7 @@ const {
   TableOfContents,
 } = require("docx");
 const fs = require("fs");
+const path = require("path");
 const { P, buildCoverR1 } = require("./helpers");
 const content1 = require("./content1");
 const content2 = require("./content2");
@@ -138,7 +139,7 @@ const doc = new Document({
   ],
 });
 
-const OUT = "/home/z/my-project/download/GAVEL-Production-Readiness-and-Deployment-Plan.docx";
+const OUT = path.resolve(__dirname, "../../download/GAVEL-Production-Readiness-and-Deployment-Plan.docx");
 Packer.toBuffer(doc).then(buf => {
   fs.writeFileSync(OUT, buf);
   console.log("WROTE", OUT, buf.length, "bytes");

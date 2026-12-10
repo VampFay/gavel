@@ -92,7 +92,7 @@ const sections = [
           ["Git bundle", "Complete repository history in single-file bundle form, used to rebuild the zip after the history cleanup", "download/gavel.bundle"],
           ["QA screenshots", "22 proofs: motion-system behaviors, verdict flash mid-frame, sandbox run, and post-revival golden path", "download/gavel-*.png"],
           ["Event research digest", "Apple September 2026 event reconstruction with sources and the held-back products finding", "download/apple-event-2026-research-digest.md"],
-          ["Source repository", "main at f9c7a43, 25 commits, clean working tree", "/home/z/my-project (git)"],
+          ["Source repository", "main at f9c7a43, 25 commits, clean working tree", "Repository root (git)"],
         ],
       } },
       { p: "The QA screenshot families are named for their tasks: gavel-motion-* captures the motion system during task 5, gavel-final-01 through 12 capture the 21-assertion live QA plus the sandbox-run proof from tasks 6 and 7, and gavel-sandbox-revived-01 and 02 capture the post-revival golden path from task 9. Together they form a visual regression baseline: any future change to a motion behavior can be compared against the exact frames recorded here." },

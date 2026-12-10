@@ -13,8 +13,9 @@ import shutil
 import zipfile
 import tempfile
 import os
+from pathlib import Path
 
-DOCX = sys.argv[1] if len(sys.argv) > 1 else "/home/z/my-project/download/GAVEL-Change-Log-English.docx"
+DOCX = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parents[2] / "download" / "GAVEL-Change-Log-English.docx")
 
 
 def main():
