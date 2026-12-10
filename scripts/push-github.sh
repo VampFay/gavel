@@ -26,7 +26,7 @@
 #     removed on exit (trap).
 #
 # Portability: the repo root is derived from this script's location —
-# the script can be run from any cwd (no hardcoded /home/z/my-project).
+# the script can be run from any cwd (no hardcoded absolute paths).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

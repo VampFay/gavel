@@ -375,7 +375,8 @@ async function main() {
     for (const f of failed) console.log(`  ❌ ${f.name} — ${f.detail}`)
   }
   const { writeFileSync } = await import('node:fs')
-  writeFileSync('/home/z/my-project/scripts/live-audit-results.json', JSON.stringify(results, null, 2))
+  const { resolve } = await import('node:path')
+  writeFileSync(resolve(process.cwd(), 'scripts/live-audit-results.json'), JSON.stringify(results, null, 2))
   process.exit(failed.length > 0 ? 1 : 0)
 }
 

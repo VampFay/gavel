@@ -3,8 +3,9 @@
 (src/app, src/components/gavel, src/hooks) via @/components/ui/* imports,
 and which are unreachable dead scaffold (candidates for quarantine)."""
 import os, re, glob
+from pathlib import Path
 
-SRC = '/home/z/my-project/src'
+SRC = str(Path(__file__).resolve().parents[1] / 'src')
 roots = ['app', 'components/gavel', 'hooks', 'lib', 'middleware.ts']
 seen = set()
 queue = []
