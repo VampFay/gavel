@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { ok, fail, invalidRequest, withErrorHandler } from '@/lib/api'
 import { getRequestId } from '@/lib/actor'
-import { verifyPurposeToken, hashPassword, passwordPolicyError } from '@/lib/auth'
+import { verifyPurposeTokenClaims, hashPassword, passwordPolicyError } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { invalidatePrincipal } from '@/lib/request-principal'
 import { runWithTenant } from '@/lib/tenant-context'
 import { checkRateLimit, recordRateLimitHit, clientIpFrom } from '@/lib/rate-limit-store'
 
@@ -27,8 +28,9 @@ export const dynamic = 'force-dynamic'
  *     guessing gets the same brake as password guessing
  *   - disabled accounts cannot be reactivated by setting a password
  *   - password policy enforced (length-first, NIST-style)
- *   - the user's epoch is NOT bumped (no sessions exist to kill — the
- *     password either never existed or was just invalidated by the admin)
+ *   - single-use: token carries User.tokenEpoch at issue time; redeeming
+ *     verifies tokenEpoch matches and atomically bumps it so replay fails
+ *     and any prior sessions/links are invalidated immediately
  *
  * This route is unauthenticated by design; middleware leaves it open
  * (add to OPEN_PATHS below in middleware.ts — see the note in that file).
@@ -64,25 +66,44 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
   if (policyErr) return invalidRequest(policyErr)
 
   // Try both purposes — the user only ever sees "set your password".
-  const userId = verifyPurposeToken(token, 'invite') ?? verifyPurposeToken(token, 'reset')
-  if (!userId) {
+  const inviteClaims = verifyPurposeTokenClaims(token, 'invite')
+  const claims = inviteClaims ?? verifyPurposeTokenClaims(token, 'reset')
+  if (!claims) {
     await recordRateLimitHit(key, WINDOW_MS)
     return fail('this link is invalid or has expired — ask your administrator for a new one', 401)
   }
 
   const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { id: true, email: true, status: true, tenantId: true },
+    where: { id: claims.sub },
+    select: { id: true, email: true, status: true, tenantId: true, tokenEpoch: true, passwordHash: true },
   })
   if (!user) return fail('this link is invalid or has expired', 401)
   if (user.status === 'disabled') {
     return fail('this account is disabled — contact your administrator', 403)
   }
+  if (user.tokenEpoch !== claims.epoch || (inviteClaims && user.passwordHash !== null)) {
+    await recordRateLimitHit(key, WINDOW_MS)
+    return fail('this link has already been used or has expired — ask your administrator for a new one', 401)
+  }
 
-  await db.user.update({
-    where: { id: user.id },
-    data: { passwordHash: await hashPassword(password) },
+  const passwordHash = await hashPassword(password)
+  const updated = await db.user.updateMany({
+    where: {
+      id: user.id,
+      status: { not: 'disabled' },
+      tokenEpoch: claims.epoch,
+      ...(inviteClaims ? { passwordHash: null } : {}),
+    },
+    data: {
+      passwordHash,
+      tokenEpoch: { increment: 1 },
+    },
   })
+  if (updated.count === 0) {
+    await recordRateLimitHit(key, WINDOW_MS)
+    return fail('this link has already been used or has expired — ask your administrator for a new one', 401)
+  }
+  invalidatePrincipal(user.id)
 
   // Audit entry under the user's own tenant (the wrapper's anonymous
   // context is overridden here — the actor is the invitee themselves).

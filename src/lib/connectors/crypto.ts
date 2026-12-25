@@ -35,6 +35,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto'
 
 const ALGO = 'aes-256-gcm'
+const IV_BYTES = 12
+const TAG_BYTES = 16
 const LEGACY_PREFIX = 'enc:v1:'
 const LEGACY_SALT = 'gavel-connector-v1'
 
@@ -127,7 +129,10 @@ export function sealSecret(plain: unknown): string {
 // ── Opening ─────────────────────────────────────────────────────────────────
 
 function openWith(key: Buffer, iv: Buffer, tag: Buffer, ct: Buffer): unknown {
-  const decipher = createDecipheriv(ALGO, key, iv)
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) {
+    throw new Error('credential blob is malformed (invalid IV or auth tag length)')
+  }
+  const decipher = createDecipheriv(ALGO, key, iv, { authTagLength: TAG_BYTES })
   decipher.setAuthTag(tag)
   const pt = Buffer.concat([decipher.update(ct), decipher.final()])
   return JSON.parse(pt.toString('utf8'))

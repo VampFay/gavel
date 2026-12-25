@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   signPurposeToken,
   verifyPurposeToken,
+  verifyPurposeTokenClaims,
   passwordPolicyError,
   PASSWORD_MIN_LENGTH,
   verifyToken,
@@ -52,6 +53,32 @@ describe('purpose tokens (invite / password reset)', () => {
     vi.setSystemTime(Date.now() + 73 * 60 * 60 * 1000)
     expect(verifyPurposeToken(token, 'invite')).toBeNull()
     vi.useRealTimers()
+  })
+
+  it('carries tokenEpoch for single-use revocation checks', () => {
+    const token = signPurposeToken('reset', 'user-789', 4)
+    expect(verifyPurposeTokenClaims(token, 'reset')).toEqual({ sub: 'user-789', epoch: 4 })
+    expect(verifyPurposeToken(token, 'reset')).toBe('user-789')
+  })
+
+  it('rejects purpose tokens without a valid epoch claim', async () => {
+    const { createHmac } = await import('node:crypto')
+    const secret = 'dev-only-DO-NOT-USE-IN-PRODUCTION-000000000000000000'
+    const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url')
+    const enc = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' })) + '.' +
+      b64(JSON.stringify({ purpose: 'invite', sub: 'u1', iat: 1, exp: 9999999999 }))
+    const sig = createHmac('sha256', secret).update(enc).digest('base64url')
+    expect(verifyPurposeTokenClaims(`${enc}.${sig}`, 'invite')).toBeNull()
+    expect(verifyPurposeToken(`${enc}.${sig}`, 'invite')).toBeNull()
+  })
+
+  it('rejects tampered epoch on a purpose token', () => {
+    const token = signPurposeToken('invite', 'user-123', 1)
+    const parts = token.split('.')
+    const payload = JSON.parse(Buffer.from(parts[1] as string, 'base64url').toString())
+    payload.epoch = 2
+    parts[1] = Buffer.from(JSON.stringify(payload)).toString('base64url')
+    expect(verifyPurposeTokenClaims(parts.join('.'), 'invite')).toBeNull()
   })
 })
 

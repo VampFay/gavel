@@ -49,6 +49,19 @@ describe('connector credential sealing (AES-256-GCM)', () => {
     expect(() => openSecret('enc:v1:only-two')).toThrow(/malformed/)
   })
 
+  it('rejects blobs with truncated IV or auth tag length', () => {
+    const sealed = sealSecret({ t: 'x' })
+    const parts = sealed.split(':')
+    // Truncate IV (index 2)
+    const badIv = [...parts]
+    badIv[2] = Buffer.alloc(8).toString('base64url')
+    expect(() => openSecret(badIv.join(':'))).toThrow(/decrypt|malformed|length/i)
+    // Truncate tag (index 3)
+    const badTag = [...parts]
+    badTag[3] = Buffer.alloc(8).toString('base64url')
+    expect(() => openSecret(badTag.join(':'))).toThrow(/decrypt|malformed|length/i)
+  })
+
   it('uses GAVEL_CONNECTOR_SECRET over GAVEL_JWT_SECRET when both are set', () => {
     process.env.GAVEL_CONNECTOR_SECRET = 'c'.repeat(48)
     process.env.GAVEL_JWT_SECRET = 'j'.repeat(48)

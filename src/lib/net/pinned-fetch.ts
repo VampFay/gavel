@@ -22,11 +22,16 @@ import http from 'node:http'
 import https from 'node:https'
 import { isPrivateAddress } from './ip'
 
+/** Default streaming response cap enforced while reading chunks (10 MB). */
+export const DEFAULT_MAX_BYTES = 10 * 1024 * 1024
+
 export interface PinnedFetchInit {
   method?: string
   headers?: Record<string, string>
   body?: string | Buffer | Uint8Array
   signal?: AbortSignal
+  /** Maximum response body size in bytes (default: 10 MB). Socket is destroyed once exceeded. */
+  maxBytes?: number
   /** Test seam: inject DNS resolution (default node:dns). */
   lookupImpl?: (hostname: string) => Promise<Array<{ address: string; family: number }>>
 }
@@ -95,6 +100,20 @@ async function defaultLookup(hostname: string) {
   return dns.lookup(hostname, { all: true })
 }
 
+/** Convert Node IncomingHttpHeaders (string | string[] | undefined) into a Fetch Headers object. */
+export function toFetchHeaders(rawHeaders: http.IncomingHttpHeaders): Headers {
+  const headers = new Headers()
+  for (const [key, value] of Object.entries(rawHeaders)) {
+    if (value === undefined) continue
+    if (Array.isArray(value)) {
+      for (const item of value) headers.append(key, item)
+    } else {
+      headers.append(key, value)
+    }
+  }
+  return headers
+}
+
 /**
  * Fetch a URL with the connection pinned to the validated IP. Returns a
  * standard Response (status/headers/body) so callers can treat it exactly
@@ -102,18 +121,44 @@ async function defaultLookup(hostname: string) {
  */
 export async function pinnedFetch(rawUrl: string, init: PinnedFetchInit = {}): Promise<Response> {
   const plan = await planRequest(rawUrl, init.lookupImpl)
-  const { url, ip } = plan
+  const { url, ip, literal } = plan
+  const maxBytes = init.maxBytes ?? DEFAULT_MAX_BYTES
+  const bareHostname = url.hostname.replace(/^\[|\]$/g, '')
 
   return new Promise<Response>((resolve, reject) => {
     const lib = url.protocol === 'https:' ? https : http
+    let settled = false
+    const sig = init.signal
+
+    let onAbort: (() => void) | null = null
+    const cleanup = () => {
+      if (sig && onAbort) {
+        sig.removeEventListener('abort', onAbort)
+        onAbort = null
+      }
+    }
+    const fail = (err: unknown) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(err)
+    }
+    const succeed = (res: Response) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(res)
+    }
+
     const req = lib.request(
       {
         // Dial the validated IP; keep Host header + TLS SNI on the original
         // hostname (node:https uses `servername` for SNI AND certificate
         // validation, so cert checking still binds to the real domain).
+        // Omit servername for IP literals (RFC 6066) and strip brackets for IPv6.
         host: ip,
         port: url.port || (url.protocol === 'https:' ? 443 : 80),
-        servername: url.hostname,
+        servername: literal ? undefined : bareHostname,
         path: `${url.pathname}${url.search}`,
         method: init.method ?? 'GET',
         headers: {
@@ -123,26 +168,57 @@ export async function pinnedFetch(rawUrl: string, init: PinnedFetchInit = {}): P
         ...(url.protocol === 'https:' ? { rejectUnauthorized: true } : {}),
       },
       res => {
+        const contentLengthRaw = res.headers['content-length']
+        if (typeof contentLengthRaw === 'string') {
+          const declared = Number(contentLengthRaw)
+          if (Number.isFinite(declared) && declared > maxBytes) {
+            const err = Object.assign(
+              new Error(`response exceeds the ${maxBytes} byte cap`),
+              { status: 413 },
+            )
+            res.destroy()
+            req.destroy()
+            fail(err)
+            return
+          }
+        }
+
         const chunks: Buffer[] = []
-        res.on('data', (c: Buffer) => chunks.push(c))
-        res.on('end', () => {
-          const body = Buffer.concat(chunks)
-          resolve(
-            new Response(new Uint8Array(body), {
-              status: res.statusCode ?? 0,
-              headers: res.headers as Record<string, string>,
-            }),
-          )
+        let total = 0
+        res.on('data', (c: Buffer | Uint8Array) => {
+          if (settled) return
+          const buf = Buffer.isBuffer(c) ? c : Buffer.from(c)
+          total += buf.byteLength
+          if (total > maxBytes) {
+            const err = Object.assign(
+              new Error(`response exceeds the ${maxBytes} byte cap`),
+              { status: 413 },
+            )
+            res.destroy()
+            req.destroy()
+            fail(err)
+            return
+          }
+          chunks.push(buf)
         })
-        res.on('error', reject)
+        res.on('end', () => {
+          if (settled) return
+          const status = res.statusCode ?? 0
+          const headers = toFetchHeaders(res.headers)
+          const isNullBody = status === 101 || status === 204 || status === 205 || status === 304
+          const body = isNullBody ? null : new Uint8Array(Buffer.concat(chunks, total))
+          succeed(new Response(body, { status, headers }))
+        })
+        res.on('error', fail)
       },
     )
 
-    req.on('error', reject)
-    const sig = init.signal
+    req.on('error', fail)
     if (sig) {
-      const onAbort = () => {
-        req.destroy(new Error(`request aborted: ${sig.reason ?? 'timeout'}`))
+      onAbort = () => {
+        const err = new Error(`request aborted: ${sig.reason ?? 'timeout'}`)
+        req.destroy(err)
+        fail(err)
       }
       if (sig.aborted) onAbort()
       else sig.addEventListener('abort', onAbort, { once: true })

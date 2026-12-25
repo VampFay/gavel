@@ -212,5 +212,46 @@ describe('transactional email service', () => {
       expect(payload.html).toContain('https://app.gavel.audit/findings/f_123')
       expect(payload.text).toContain('USD 185,000')
     })
+
+    it('HTML-escapes interpolated user/tenant/client/finding fields and rejects javascript: URLs', async () => {
+      let sentPayload: { html: string } | null = null
+      process.env.RESEND_API_KEY = 're_dummy'
+      __resetEnvCacheForTests()
+      vi.stubGlobal('fetch', vi.fn().mockImplementation((_url, init) => {
+        sentPayload = JSON.parse(init.body as string)
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ id: 'esc-1' }),
+        })
+      }))
+
+      await sendInviteEmail({
+        to: 'a@b.com',
+        inviteUrl: 'javascript:alert(1)',
+        tenantName: '<script>alert("t")</script>',
+        role: 'admin<img src=x onerror=1>',
+        inviterName: 'Eve & "Co"',
+      })
+      const inviteHtml = (sentPayload as { html: string } | null)?.html ?? ''
+      expect(inviteHtml).not.toContain('<script>')
+      expect(inviteHtml).not.toContain('href="javascript:')
+      expect(inviteHtml).toContain('&lt;script&gt;alert(&quot;t&quot;)&lt;/script&gt;')
+      expect(inviteHtml).toContain('Eve &amp; &quot;Co&quot;')
+      expect(inviteHtml).toContain('href="#"')
+
+      await sendFindingAlertEmail({
+        to: 'a@b.com',
+        clientName: '<b>Acme</b>',
+        findingTitle: 'Overbill <script>x</script>',
+        impactAmount: 1000,
+        currency: 'USD',
+        findingUrl: 'https://app.gavel.audit/f?a=1&b=2',
+      })
+      const alertHtml = (sentPayload as { html: string } | null)?.html ?? ''
+      expect(alertHtml).not.toContain('<script>')
+      expect(alertHtml).toContain('&lt;b&gt;Acme&lt;/b&gt;')
+      expect(alertHtml).toContain('Overbill &lt;script&gt;x&lt;/script&gt;')
+      expect(alertHtml).toContain('https://app.gavel.audit/f?a=1&amp;b=2')
+    })
   })
 })

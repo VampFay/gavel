@@ -94,12 +94,12 @@ export const PATCH = withErrorHandler(
 
     const newStatus = ACTION_TO_STATUS[action]
 
-    // Wrap the write + audit-log entry in a single transaction. If the
-    // audit-log insert fails (rare but possible), the finding update is
-    // rolled back — protects the audit trail's integrity.
+    // Wrap the atomic state transition + audit-log entry in a single transaction.
+    // updateMany with status: 'pending_review' closes the check-then-update TOCTOU
+    // race — a concurrent reviewer gets count === 0 and receives 409 Conflict.
     const updated = await db.$transaction(async tx => {
-      const f = await tx.finding.update({
-        where: { id },
+      const transitioned = await tx.finding.updateMany({
+        where: { id, tenantId, status: 'pending_review' },
         data: {
           status: newStatus,
           reviewedAt: new Date(),
@@ -107,6 +107,7 @@ export const PATCH = withErrorHandler(
           reviewNotes: reviewNotes ?? null,
         },
       })
+      if (transitioned.count === 0) return null
       await tx.auditLog.create({
         data: {
           tenantId,
@@ -119,8 +120,14 @@ export const PATCH = withErrorHandler(
           requestId: requestId ?? undefined,
         },
       })
-      return f
+      return tx.finding.findUnique({ where: { id } })
     })
+    if (!updated) {
+      return fail(
+        `finding is no longer pending_review and cannot be ${action}ed`,
+        409
+      )
+    }
 
     return ok({ finding: { ...updated, impactAmount: money(updated.impactAmount) } })
   }

@@ -130,13 +130,13 @@ export const unbilledOverageRule: Rule = {
         // Change-order presence/absence.
         if (hasCoveringChangeOrder) {
           evidence.push({
-            evidenceType: 'supporting',
+            evidenceType: 'contradicting',
             source: 'change_order',
             refId: null,
             title: 'Signed change order covers the overage',
             detail: 'A signed change order dated before the delivery activity exists. This likely covers the overage — confirm with the contract owner.',
             timestamp: null,
-            weight: EVIDENCE_WEIGHTS.change_order,
+            weight: EVIDENCE_WEIGHTS.contradicting,
           })
         } else {
           evidence.push({

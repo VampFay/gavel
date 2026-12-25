@@ -81,6 +81,7 @@ export async function middleware(req: NextRequest) {
   requestHeaders.delete('x-gavel-actor')
   requestHeaders.delete('x-gavel-user-id')
   requestHeaders.delete('x-gavel-role')
+  requestHeaders.delete('x-gavel-epoch')
   requestHeaders.set('x-request-id', requestId)
 
   const response = NextResponse.next({

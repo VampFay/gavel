@@ -69,6 +69,18 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     )
   }
 
+  // Strip query string and fragment before persisting into the immutable
+  // AuditLog (avoids storing signed URL tokens / SAS keys / secrets).
+  let auditLabel = label
+  if (input.kind === 'url') {
+    try {
+      const u = new URL(input.url)
+      auditLabel = `${u.origin}${u.pathname}`
+    } catch {
+      auditLabel = input.url.split(/[?#]/, 1)[0] ?? input.url
+    }
+  }
+
   // Evidence trail: who pulled which source, when, and how big. The
   // contract row itself stores rawText (with a provenance header added
   // client-side), so the audit log + rawText together reconstruct the
@@ -84,8 +96,8 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
       actor: actor.email,
       action: 'source_fetch',
       entityType: 'sow_source',
-      entityId: label.slice(0, 190),
-      detail: `fetched ${fetched.bytes} bytes from ${label}` +
+      entityId: auditLabel.slice(0, 190),
+      detail: `fetched ${fetched.bytes} bytes from ${auditLabel}` +
         (requestId ? ` (request ${requestId})` : ''),
       requestId: requestId ?? undefined,
     },
