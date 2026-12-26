@@ -56,19 +56,23 @@ export const EVIDENCE_WEIGHTS = {
  */
 export const WEAK_DELIVERY_WEIGHT_CAP = 0.10
 
+function isWeakDelivery(e: EngineEvidence): boolean {
+  return e.evidenceType === 'delivery_record' && e.matchStrength === 'weak'
+}
+
 /**
  * The weight an evidence row actually contributes to the composite.
  * Weakly-linked delivery rows are clamped to WEAK_DELIVERY_WEIGHT_CAP;
  * everything else contributes its declared weight. Single choke point —
  * rules CAN'T accidentally over-credit a fuzzy match by passing a fat
  * weight, the cap is enforced here.
+ *
+ * NOTE: aggregate scoring (computeConfidenceScore / computeConfidenceBreakdown)
+ * additionally caps the SUM of all weak delivery rows at WEAK_DELIVERY_WEIGHT_CAP
+ * so multiple fuzzy matches cannot stack past a single strong link.
  */
 export function effectiveWeight(e: EngineEvidence): number {
-  if (
-    e.evidenceType === 'delivery_record' &&
-    e.matchStrength === 'weak' &&
-    e.weight > WEAK_DELIVERY_WEIGHT_CAP
-  ) {
+  if (isWeakDelivery(e) && e.weight > WEAK_DELIVERY_WEIGHT_CAP) {
     return WEAK_DELIVERY_WEIGHT_CAP
   }
   return e.weight
@@ -76,13 +80,21 @@ export function effectiveWeight(e: EngineEvidence): number {
 
 /**
  * Compute the composite confidence score for a finding's evidence list.
- * Sum of evidence weights, clamped to [0, 1].
+ * Sum of evidence weights, with total positive weak-delivery weight capped
+ * at WEAK_DELIVERY_WEIGHT_CAP, clamped to [0, 1].
  */
 export function computeConfidenceScore(evidence: EngineEvidence[]): number {
   let raw = 0
+  let weakDeliveryPositiveSum = 0
   for (const e of evidence) {
-    raw += effectiveWeight(e)
+    const w = effectiveWeight(e)
+    if (isWeakDelivery(e) && w > 0) {
+      weakDeliveryPositiveSum += w
+    } else {
+      raw += w
+    }
   }
+  raw += Math.min(weakDeliveryPositiveSum, WEAK_DELIVERY_WEIGHT_CAP)
   if (raw < 0) return 0
   if (raw > 1) return 1
   return Math.round(raw * 100) / 100
@@ -134,12 +146,19 @@ export function computeConfidenceBreakdown(evidence: EngineEvidence[]): Confiden
     authorization: 0,
     billing: 0,
   }
+  let weakDeliveryPositiveSum = 0
   for (const e of evidence) {
     const pillar = pillarOf(e)
     if (pillar === null) continue
     const w = effectiveWeight(e)
-    if (w > 0) sums[pillar] += w
+    if (w <= 0) continue
+    if (isWeakDelivery(e)) {
+      weakDeliveryPositiveSum += w
+    } else {
+      sums[pillar] += w
+    }
   }
+  sums.delivery += Math.min(weakDeliveryPositiveSum, WEAK_DELIVERY_WEIGHT_CAP)
   return {
     contract: clamp01(sums.contract),
     delivery: clamp01(sums.delivery),

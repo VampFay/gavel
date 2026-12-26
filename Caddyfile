@@ -17,7 +17,7 @@
 	# Body size limit — guards against runaway LLM-cost attacks on
 	# POST /api/extract-contract and similar.
 	request_body {
-		max_size 1MB
+		max_size 2MB
 	}
 
 	# Main reverse proxy to the Next.js standalone server.

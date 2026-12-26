@@ -20,7 +20,7 @@ export const GET = withErrorHandler(
           lineItems: true,
           changeOrders: true,
           findings: {
-            orderBy: [{ confidence: 'desc' }, { impactAmount: 'desc' }],
+            orderBy: [{ confidenceScore: 'desc' }, { impactAmount: 'desc' }],
           },
           invoices: { include: { lines: true } },
           projects: {

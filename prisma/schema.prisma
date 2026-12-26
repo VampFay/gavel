@@ -118,7 +118,7 @@ model Client {
   industry     String?
   sizeBand     String?   // e.g. "10-50"
   contactName  String?
-  contactEmail String?   @unique
+  contactEmail String?
   logoUrl      String?
   deletedAt    DateTime? // soft-delete
   createdAt    DateTime  @default(now())
@@ -131,6 +131,7 @@ model Client {
 
   @@index([tenantId])
   @@index([tenantId, name])
+  @@unique([tenantId, contactEmail])
   @@index([deletedAt])
 }
 

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -55,6 +58,7 @@ jobs:
           test -f prisma/migrations/0001_init/migration.sql
           test -f prisma/migrations/0002_rls_tenant_isolation/migration.sql
           test -f prisma/migrations/0003_syncjob_queue/migration.sql
+          test -f prisma/migrations/0004_client_email_unique_and_audit_immutable/migration.sql
           grep -q 'provider = "postgresql"' prisma/migrations/migration_lock.toml
 
       - name: Build

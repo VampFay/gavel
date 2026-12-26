@@ -244,14 +244,28 @@ export function detectQuantityCap(desc: string): number | null {
  */
 export function extractNumericRange(text: string): [number, number] | null {
   // Match numbers separated by – (en-dash), — (em-dash), or - (hyphen).
-  // Whitespace and thousands separators tolerated.
-  const re = /([0-9][0-9,]*)\s*[–—-]\s*([0-9][0-9,]*)/
-  const m = text.match(re)
-  if (!m || !m[1] || !m[2]) return null
-  const a = Number(m[1].replace(/,/g, ''))
-  const b = Number(m[2].replace(/,/g, ''))
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null
-  return a < b ? [a, b] : [b, a]
+  // Whitespace and thousands separators tolerated. Skip ISO dates (YYYY-MM / YYYY-MM-DD).
+  const re = /([0-9][0-9,]*)\s*[–—-]\s*([0-9][0-9,]*)/g
+  for (const m of text.matchAll(re)) {
+    const rawA = m[1]
+    const rawB = m[2]
+    if (!rawA || !rawB || m.index === undefined) continue
+    const matchStart = m.index
+    const matchEnd = matchStart + m[0].length
+    const isIsoYearMonth = /^(?:19|20|21)\d{2}$/.test(rawA) && /^(?:0[1-9]|1[0-2])$/.test(rawB)
+    const isFullDateTail =
+      /^(?:19|20|21)\d{2}-$/.test(text.slice(Math.max(0, matchStart - 5), matchStart)) &&
+      /^(?:0[1-9]|1[0-2])$/.test(rawA) &&
+      /^(?:0[1-9]|[12]\d|3[01])$/.test(rawB)
+    const isFollowedByDay = isIsoYearMonth && /^-(?:0[1-9]|[12]\d|3[01])\b/.test(text.slice(matchEnd))
+    if (isIsoYearMonth || isFullDateTail || isFollowedByDay) continue
+
+    const a = Number(rawA.replace(/,/g, ''))
+    const b = Number(rawB.replace(/,/g, ''))
+    if (!Number.isFinite(a) || !Number.isFinite(b)) continue
+    return a < b ? [a, b] : [b, a]
+  }
+  return null
 }
 
 // ──────────────────────────── Exclusion keyword match ──────────────────

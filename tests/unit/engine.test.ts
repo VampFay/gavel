@@ -572,6 +572,11 @@ describe('entity-resolution helpers', () => {
     it('returns [smaller, larger] regardless of order in source', () => {
       expect(extractNumericRange('100-50')).toEqual([50, 100])
     })
+    it('ignores ISO year-month and full ISO date strings', () => {
+      expect(extractNumericRange('release 2025-12')).toBeNull()
+      expect(extractNumericRange('snapshot 2025-12-31')).toBeNull()
+      expect(extractNumericRange('2025-12 migration records 50,001–87,000')).toEqual([50001, 87000])
+    })
   })
 
   describe('tokenize + sharedTokens', () => {
@@ -921,5 +926,56 @@ describe('weak-delivery confidence cap (audit v3, engine bug #1)', () => {
     expect(m4.confidence).toBe('HIGH')
     expect(m4.confidenceScore).toBe(0.75)         // 0.30 + 0.25 + 0.20
     expect(m4.evidence.every(e => e.matchStrength !== 'weak')).toBe(true)
+  })
+
+  it('caps the SUM of multiple weak delivery rows at WEAK_DELIVERY_WEIGHT_CAP', () => {
+    const weak2 = { ...weakDelivery, refId: '#286' }
+    const weak3 = { ...weakDelivery, refId: '#287' }
+    // 0.30 + min(0.10 + 0.10 + 0.10, 0.10) + 0.20 = 0.60 → MEDIUM (never 0.80 HIGH)
+    const score = computeConfidenceScore([contract, weakDelivery, weak2, weak3, billing])
+    expect(score).toBe(0.6)
+    expect(bucketConfidence(score)).toBe('MEDIUM')
+    const breakdown = computeConfidenceBreakdown([contract, weakDelivery, weak2, weak3, billing])
+    expect(breakdown.delivery).toBe(WEAK_DELIVERY_WEIGHT_CAP)
+  })
+
+  it('signed covering change order lowers confidence (contradicting) instead of inflating dismiss findings', () => {
+    const overageInput: EngineInput = {
+      ...baseInput,
+      changeOrders: [
+        {
+          id: 'co-cover',
+          title: 'CO-3 — additional legacy patient records migration',
+          description: 'Extends the records migration cap by 40,000 records',
+          value: dec(88000000),
+          signedDate: d('2025-06-20'),
+        },
+      ],
+    }
+    const coveredOut = runEngine(overageInput, { now: NOW })
+    const uncoveredOut = runEngine(baseInput, { now: NOW })
+    const coveredOverage = coveredOut.findings.find(f => f.type === 'unbilled_overage')
+    const uncoveredOverage = uncoveredOut.findings.find(f => f.type === 'unbilled_overage')
+    expect(coveredOverage?.assessment).toBe('already_covered')
+    expect(coveredOverage?.evidence.some(e => e.source === 'change_order' && e.evidenceType === 'contradicting')).toBe(true)
+    expect(coveredOverage!.confidenceScore).toBeLessThan(uncoveredOverage!.confidenceScore)
+
+    const scopeInput: EngineInput = {
+      ...baseInput,
+      changeOrders: [
+        {
+          id: 'co-emr',
+          title: 'CO-EMR — hospital EMR prescription customization',
+          description: 'Covers backend hospital EMR customization work',
+          value: dec(100000),
+          signedDate: d('2025-01-01'),
+        },
+      ],
+    }
+    const scopeCovered = runEngine(scopeInput, { now: NOW }).findings.find(f => f.type === 'scope_expansion')
+    const scopeUncovered = uncoveredOut.findings.find(f => f.type === 'scope_expansion')
+    expect(scopeCovered?.assessment).toBe('already_covered')
+    expect(scopeCovered?.evidence.some(e => e.source === 'change_order' && e.evidenceType === 'contradicting')).toBe(true)
+    expect(scopeCovered!.confidenceScore).toBeLessThan(scopeUncovered!.confidenceScore)
   })
 })

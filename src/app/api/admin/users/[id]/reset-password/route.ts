@@ -31,15 +31,16 @@ export const POST = withErrorHandler(async (_req: NextRequest, ctx: { params: Pr
   const target = await findTenantedUser(id)
   if (!target) return notFound('user not found')
 
-  await db.$transaction([
+  const [updated] = await db.$transaction([
     db.user.update({
       where: { id: target.id },
       data: { passwordHash: null, tokenEpoch: { increment: 1 } },
+      select: { id: true, tokenEpoch: true },
     }),
   ])
   invalidatePrincipal(target.id)
 
-  const reset = issueReset(target.id)
+  const reset = issueReset(updated.id, updated.tokenEpoch)
   const resetUrl = `${publicBaseUrl()}${reset.path}`
 
   const emailDelivery = await sendPasswordResetEmail({

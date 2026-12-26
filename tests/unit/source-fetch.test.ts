@@ -36,6 +36,8 @@ describe('isPrivateAddress', () => {
   it('blocks the private/reserved IPv4 ranges', () => {
     for (const ip of [
       '0.0.0.0',
+      '0.0.0.1',
+      '0.255.255.255',
       '10.1.2.3',
       '100.64.0.1', // CGNAT
       '127.0.0.1',
@@ -64,9 +66,18 @@ describe('isPrivateAddress', () => {
     expect(isPrivateAddress('fc00::1')).toBe(true)
     expect(isPrivateAddress('fd12:3456::1')).toBe(true)
     expect(isPrivateAddress('fe80::1')).toBe(true)
+    expect(isPrivateAddress('fe80::1%eth0')).toBe(true)
     expect(isPrivateAddress('ff02::1')).toBe(true)
     expect(isPrivateAddress('::ffff:10.0.0.1')).toBe(true) // v4-mapped
+    expect(isPrivateAddress('0:0:0:0:0:ffff:127.0.0.1')).toBe(true) // expanded v4-mapped
+    expect(isPrivateAddress('0000:0000:0000:0000:0000:ffff:7f00:0001')).toBe(true)
+    expect(isPrivateAddress('::127.0.0.1')).toBe(true) // IPv4-compatible
+    expect(isPrivateAddress('64:ff9b::127.0.0.1')).toBe(true) // NAT64
+    expect(isPrivateAddress('64:ff9b::7f00:1')).toBe(true) // NAT64 hex
+    expect(isPrivateAddress('2002:7f00:1::1')).toBe(true) // 6to4
+    expect(isPrivateAddress('2001:0000:4136:e378:8000:63bf:3fff:fdd2')).toBe(true) // Teredo
     expect(isPrivateAddress('::ffff:93.184.216.34')).toBe(false)
+    expect(isPrivateAddress('0:0:0:0:0:ffff:93.184.216.34')).toBe(false)
     expect(isPrivateAddress('2606:2800:220:1::1')).toBe(false)
   })
 })

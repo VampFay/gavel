@@ -268,6 +268,11 @@ export class AuthError extends Error {
  *
  * Returns the user record (without the hash) on success.
  */
+// Fixed dummy hash used when authenticate() rejects a missing/disabled/no-password
+// user so response timing matches a real scrypt verification (no user-enumeration oracle).
+const DUMMY_PASSWORD_HASH =
+  'scrypt:00000000000000000000000000000000:' + '0'.repeat(128)
+
 export async function authenticate(
   email: string,
   password: string
@@ -276,8 +281,10 @@ export async function authenticate(
     where: { email: email.toLowerCase() },
     select: { id: true, email: true, role: true, name: true, passwordHash: true, status: true, tokenEpoch: true },
   })
-  if (!user || !user.passwordHash) return null
-  if (user.status === 'disabled') return null
+  if (!user || !user.passwordHash || user.status === 'disabled') {
+    await verifyPassword(password, DUMMY_PASSWORD_HASH)
+    return null
+  }
   const ok = await verifyPassword(password, user.passwordHash)
   if (!ok) return null
   return {
@@ -298,26 +305,32 @@ export type PurposeTokenType = 'invite' | 'reset'
 export const INVITE_TTL_SECONDS = 72 * 60 * 60 // 3 days to accept an invite
 export const RESET_TTL_SECONDS = 24 * 60 * 60  // 1 day to use a reset link
 
+export interface PurposeTokenClaims {
+  sub: string   // User.id
+  epoch: number // User.tokenEpoch at issue time — mismatch = already used/revoked
+}
+
 interface PurposeClaims {
   purpose: PurposeTokenType
-  sub: string // User.id
+  sub: string   // User.id
+  epoch: number // User.tokenEpoch at issue time
   iat: number
   exp: number
 }
 
-/** Sign a short-lived, single-purpose token (invite / password reset). */
-export function signPurposeToken(purpose: PurposeTokenType, userId: string): string {
+/** Sign a short-lived, single-use purpose token (invite / password reset). */
+export function signPurposeToken(purpose: PurposeTokenType, userId: string, epoch = 0): string {
   const iat = Math.floor(Date.now() / 1000)
   const exp = iat + (purpose === 'invite' ? INVITE_TTL_SECONDS : RESET_TTL_SECONDS)
-  const claims: PurposeClaims = { purpose, sub: userId, iat, exp }
+  const claims: PurposeClaims = { purpose, sub: userId, epoch, iat, exp }
   const encHeader = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
   const encPayload = b64url(JSON.stringify(claims))
   const signingInput = `${encHeader}.${encPayload}`
   return `${signingInput}.${hmacSha256(signingInput, getJwtSecret())}`
 }
 
-/** Verify a purpose token; returns the user id or null (bad/expired/wrong purpose). */
-export function verifyPurposeToken(token: string, expected: PurposeTokenType): string | null {
+/** Verify a purpose token and return `{ sub, epoch }`, or null if bad/expired/wrong purpose. */
+export function verifyPurposeTokenClaims(token: string, expected: PurposeTokenType): PurposeTokenClaims | null {
   const parts = token.split('.')
   if (parts.length !== 3) return null
   const [encHeader, encPayload, sig] = parts as [string, string, string]
@@ -341,8 +354,14 @@ export function verifyPurposeToken(token: string, expected: PurposeTokenType): s
   const p = payload as Record<string, unknown>
   if (p.purpose !== expected) return null
   if (typeof p.sub !== 'string' || typeof p.exp !== 'number') return null
+  if (typeof p.epoch !== 'number' || !Number.isInteger(p.epoch) || p.epoch < 0) return null
   if (Date.now() / 1000 >= p.exp) return null
-  return p.sub
+  return { sub: p.sub, epoch: p.epoch }
+}
+
+/** Verify a purpose token; returns the user id or null (bad/expired/wrong purpose). */
+export function verifyPurposeToken(token: string, expected: PurposeTokenType): string | null {
+  return verifyPurposeTokenClaims(token, expected)?.sub ?? null
 }
 
 /** NIST-style password policy: length first, no forced composition. */

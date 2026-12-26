@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -77,6 +77,21 @@ export function ConnectorPanel({ clientId }: { clientId: string }) {
   const [lastResult, setLastResult] = useState<SyncResult | null>(null)
   // WP 1.2 — live progress for the currently-streamed sync job.
   const [progress, setProgress] = useState<{ jobId: string; status: string; error?: string | null } | null>(null)
+  const eventSourceRef = useRef<EventSource | null>(null)
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const stopWatching = useCallback(() => {
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close()
+      eventSourceRef.current = null
+    }
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => stopWatching, [stopWatching])
 
   async function refresh() {
     setLoading(true)
@@ -129,10 +144,10 @@ export function ConnectorPanel({ clientId }: { clientId: string }) {
    * shows the committed counts when the job completes.
    */
   function watchJob(connectorId: string, jobId: string) {
+    stopWatching()
     setProgress({ jobId, status: 'queued' })
-    let fallbackTimer: ReturnType<typeof setInterval> | null = null
     const finish = (final: { status: string; error?: string | null; stats?: { committed?: { ticketsCreated?: number; ticketsUpdated?: number; activitiesCreated?: number; duplicates?: number } } | null }) => {
-      if (fallbackTimer) clearInterval(fallbackTimer)
+      stopWatching()
       setProgress(null)
       if (final.status === 'completed') {
         const c = final.stats?.committed
@@ -148,8 +163,20 @@ export function ConnectorPanel({ clientId }: { clientId: string }) {
       void refresh()
     }
 
+    const startPolling = () => {
+      if (pollTimerRef.current) return
+      pollTimerRef.current = setInterval(async () => {
+        const { data } = await apiGet<{ jobs: Array<{ jobId: string; status: string; error: string | null; terminal: boolean; stats: { committed?: { ticketsCreated?: number; ticketsUpdated?: number; activitiesCreated?: number; duplicates?: number } } | null }> }>(`/api/connectors/${connectorId}/jobs?limit=5`)
+        const j = data?.jobs.find(x => x.jobId === jobId)
+        if (!j) return
+        setProgress({ jobId, status: j.status, error: j.error })
+        if (j.terminal) finish({ status: j.status, error: j.error, stats: j.stats })
+      }, 1000)
+    }
+
     if (typeof EventSource !== 'undefined') {
       const es = new EventSource(`/api/connectors/${connectorId}/progress?jobId=${encodeURIComponent(jobId)}`)
+      eventSourceRef.current = es
       es.addEventListener('state', e => {
         try {
           const s = JSON.parse((e as MessageEvent).data) as { status: string; error?: string | null }
@@ -158,6 +185,7 @@ export function ConnectorPanel({ clientId }: { clientId: string }) {
       })
       es.addEventListener('done', e => {
         es.close()
+        eventSourceRef.current = null
         try {
           finish(JSON.parse((e as MessageEvent).data))
         } catch { finish({ status: 'completed' }) }
@@ -166,24 +194,11 @@ export function ConnectorPanel({ clientId }: { clientId: string }) {
         // The route closes the stream on terminal states — onerror may fire
         // then. If we still have no terminal state, switch to polling.
         es.close()
-        if (!fallbackTimer) {
-          fallbackTimer = setInterval(async () => {
-            const { data } = await apiGet<{ jobs: Array<{ jobId: string; status: string; error: string | null; terminal: boolean; stats: { committed?: { ticketsCreated?: number; ticketsUpdated?: number; activitiesCreated?: number; duplicates?: number } } | null }> }>(`/api/connectors/${connectorId}/jobs?limit=5`)
-            const j = data?.jobs.find(x => x.jobId === jobId)
-            if (!j) return
-            setProgress({ jobId, status: j.status, error: j.error })
-            if (j.terminal) finish({ status: j.status, error: j.error, stats: j.stats })
-          }, 1000)
-        }
+        eventSourceRef.current = null
+        startPolling()
       }
     } else {
-      fallbackTimer = setInterval(async () => {
-        const { data } = await apiGet<{ jobs: Array<{ jobId: string; status: string; error: string | null; terminal: boolean; stats: { committed?: { ticketsCreated?: number; ticketsUpdated?: number; activitiesCreated?: number; duplicates?: number } } | null }> }>(`/api/connectors/${connectorId}/jobs?limit=5`)
-        const j = data?.jobs.find(x => x.jobId === jobId)
-        if (!j) return
-        setProgress({ jobId, status: j.status, error: j.error })
-        if (j.terminal) finish({ status: j.status, error: j.error, stats: j.stats })
-      }, 1000)
+      startPolling()
     }
   }
 

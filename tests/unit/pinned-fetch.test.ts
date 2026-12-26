@@ -6,7 +6,9 @@ import { describe, it, expect, vi } from 'vitest'
 // a captured request-options seam; one live test (skipped when offline)
 // proves the real TLS+SNI+Host pattern against example.com.
 
-import { planRequest, pinnedFetch } from '../../src/lib/net/pinned-fetch'
+import { EventEmitter } from 'node:events'
+import https from 'node:https'
+import { planRequest, pinnedFetch, toFetchHeaders } from '../../src/lib/net/pinned-fetch'
 
 const PUB2 = [
   { address: '93.184.216.34', family: 4 },
@@ -114,5 +116,108 @@ describe('pinnedFetch connection shape', () => {
     expect(res.status).toBe(200)
     const body = await res.text()
     expect(body).toContain('Example Domain')
+  })
+})
+
+describe('pinnedFetch hardening (streaming cap, IPv6 SNI, headers)', () => {
+  it('toFetchHeaders safely handles string, string[], and undefined values', () => {
+    const h = toFetchHeaders({
+      'content-type': 'text/plain',
+      'set-cookie': ['a=1', 'b=2'],
+      'x-empty': undefined,
+    })
+    expect(h.get('content-type')).toBe('text/plain')
+    expect(h.get('set-cookie')).toBe('a=1, b=2')
+    expect(h.has('x-empty')).toBe(false)
+  })
+
+  it('destroys socket and rejects with 413 when streamed body exceeds maxBytes', async () => {
+    const resEmitter = Object.assign(new EventEmitter(), {
+      statusCode: 200,
+      headers: { 'content-type': 'text/plain' },
+      destroy: vi.fn(),
+    })
+    const reqEmitter = Object.assign(new EventEmitter(), {
+      write: vi.fn(),
+      destroy: vi.fn(),
+      end: vi.fn(() => {
+        queueMicrotask(() => {
+          resEmitter.emit('data', Buffer.alloc(64, 'a'))
+          resEmitter.emit('data', Buffer.alloc(64, 'b'))
+        })
+      }),
+    })
+    const spy = vi.spyOn(https, 'request').mockImplementation((_opts: unknown, cb?: unknown) => {
+      if (typeof cb === 'function') (cb as (r: unknown) => void)(resEmitter)
+      return reqEmitter as never
+    })
+    try {
+      const err = await pinnedFetch('https://example.com/big', {
+        lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }],
+        maxBytes: 100,
+      }).catch(e => e)
+      expect(err).toBeInstanceOf(Error)
+      expect((err as { status?: number }).status).toBe(413)
+      expect(resEmitter.destroy).toHaveBeenCalled()
+      expect(reqEmitter.destroy).toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('rejects early with 413 when Content-Length exceeds maxBytes', async () => {
+    const resEmitter = Object.assign(new EventEmitter(), {
+      statusCode: 200,
+      headers: { 'content-length': '5000' },
+      destroy: vi.fn(),
+    })
+    const reqEmitter = Object.assign(new EventEmitter(), {
+      write: vi.fn(),
+      destroy: vi.fn(),
+      end: vi.fn(),
+    })
+    const spy = vi.spyOn(https, 'request').mockImplementation((_opts: unknown, cb?: unknown) => {
+      if (typeof cb === 'function') queueMicrotask(() => (cb as (r: unknown) => void)(resEmitter))
+      return reqEmitter as never
+    })
+    try {
+      const err = await pinnedFetch('https://example.com/huge', {
+        lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }],
+        maxBytes: 100,
+      }).catch(e => e)
+      expect((err as { status?: number }).status).toBe(413)
+      expect(resEmitter.destroy).toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('omits servername for IPv6 literals and handles 204 null-body responses', async () => {
+    let capturedOpts: Record<string, unknown> | null = null
+    const resEmitter = Object.assign(new EventEmitter(), {
+      statusCode: 204,
+      headers: { 'set-cookie': ['s=1', 't=2'] },
+      destroy: vi.fn(),
+    })
+    const reqEmitter = Object.assign(new EventEmitter(), {
+      write: vi.fn(),
+      destroy: vi.fn(),
+      end: vi.fn(() => {
+        queueMicrotask(() => resEmitter.emit('end'))
+      }),
+    })
+    const spy = vi.spyOn(https, 'request').mockImplementation((opts: unknown, cb?: unknown) => {
+      capturedOpts = opts as Record<string, unknown>
+      if (typeof cb === 'function') (cb as (r: unknown) => void)(resEmitter)
+      return reqEmitter as never
+    })
+    try {
+      const res = await pinnedFetch('https://[2606:2800:220:1:248:1893:25c8:1946]/ok')
+      expect(res.status).toBe(204)
+      expect(capturedOpts?.servername).toBeUndefined()
+      expect(capturedOpts?.host).toBe('2606:2800:220:1:248:1893:25c8:1946')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

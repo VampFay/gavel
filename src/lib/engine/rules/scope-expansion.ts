@@ -127,13 +127,13 @@ export const scopeExpansionRule: Rule = {
         // Change-order evidence.
         if (hasCoveringChangeOrder) {
           evidence.push({
-            evidenceType: 'supporting',
+            evidenceType: 'contradicting',
             source: 'change_order',
             refId: null,
             title: 'Signed change order covers this work',
             detail: 'A signed change order whose description overlaps with the exclusion was found. Confirm scope coverage with the contract owner.',
             timestamp: null,
-            weight: EVIDENCE_WEIGHTS.change_order,
+            weight: EVIDENCE_WEIGHTS.contradicting,
           })
         } else {
           evidence.push({

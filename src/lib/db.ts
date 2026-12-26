@@ -90,6 +90,41 @@ const WHERE_MERGE_OPS = new Set<string>([
 /** Unique-keyed reads — tenant-checked AFTER the fetch (see below). */
 const UNIQUE_READ_OPS = new Set<string>(['findUnique', 'findUniqueOrThrow'])
 
+/** Unique-keyed writes — preserve top-level unique key while AND-ing tenantId. */
+const UNIQUE_WRITE_OPS = new Set<string>(['update', 'delete', 'upsert'])
+
+function mergeUniqueTenantWhere(
+  where: Record<string, unknown> | undefined,
+  tenantId: string,
+): Record<string, unknown> {
+  const w = where ?? {}
+  const existingAnd = Array.isArray(w.AND) ? w.AND : w.AND ? [w.AND] : []
+  return { ...w, AND: [{ tenantId }, ...existingAnd] }
+}
+
+/** Convert a PascalCase Prisma model name (e.g. "FindingEvidence") to its delegate name ("findingEvidence"). */
+export function modelDelegateName(model: string): string {
+  return model.charAt(0).toLowerCase() + model.slice(1)
+}
+
+/** Invoke a model operation on a Prisma transaction client, failing closed if the delegate/method is missing. */
+export function invokeTxDelegate(
+  tx: unknown,
+  model: string,
+  operation: string,
+  args: AnyArgs,
+): Promise<unknown> {
+  const delegateName = modelDelegateName(model)
+  const target = tx as Record<string, Record<string, unknown> | undefined>
+  const fn = target[delegateName]?.[operation]
+  if (typeof fn !== 'function') {
+    throw new Error(
+      `RLS wrapper: missing Prisma delegate method ${delegateName}.${operation} (model ${model})`
+    )
+  }
+  return (fn as (x: AnyArgs) => Promise<unknown>)(args)
+}
+
 type AnyArgs = {
   where?: Record<string, unknown>
   data?: Record<string, unknown> | Array<Record<string, unknown>>
@@ -159,12 +194,16 @@ function applyTenantFilter(operation: string, a: AnyArgs, tenantId: string): Any
     return a
   }
   if (operation === 'upsert') {
+    a.where = mergeUniqueTenantWhere(a.where, tenantId)
     if (a.create && a.create.tenantId === undefined) a.create.tenantId = tenantId
     return a
   }
-  // update/delete with unique where, raw pass-through: routes only ever
-  // pass ids that came out of a scoped read, AND on PostgreSQL the RLS
-  // layer additionally zeroes cross-tenant writes at the database itself.
+  if (UNIQUE_WRITE_OPS.has(operation)) {
+    a.where = mergeUniqueTenantWhere(a.where, tenantId)
+    return a
+  }
+  // Raw pass-through ops: on PostgreSQL the RLS layer additionally zeroes
+  // cross-tenant writes at the database itself.
   return a
 }
 
@@ -266,8 +305,7 @@ function buildTenantScopedClient(base: PrismaClient, tenantId: string) {
             await base.$transaction(
               async tx => {
                 await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`
-                const target = (tx as unknown as Record<string, Record<string, (x: AnyArgs) => Promise<unknown>>>)
-                return target[model]?.[operation]?.(a)
+                return invokeTxDelegate(tx, model, operation, a)
               },
               RLS_TX_OPTIONS as unknown as undefined,
             ),

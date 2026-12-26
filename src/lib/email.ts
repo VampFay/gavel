@@ -122,6 +122,23 @@ function renderEmailWrapper(content: string): string {
   `.trim()
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function safeHref(url: string): string {
+  const trimmed = url.trim()
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) {
+    return escapeHtml(trimmed)
+  }
+  return '#'
+}
+
 /**
  * Team invitation email
  */
@@ -132,19 +149,25 @@ export async function sendInviteEmail(params: {
   role: string
   inviterName?: string
 }): Promise<EmailDeliveryResult> {
-  const orgText = params.tenantName ? ` for <strong>${params.tenantName}</strong>` : ''
+  const orgTextHtml = params.tenantName ? ` for <strong>${escapeHtml(params.tenantName)}</strong>` : ''
+  const inviterTextHtml = params.inviterName ? `${escapeHtml(params.inviterName)} has invited you` : `You have been invited`
+  const roleHtml = escapeHtml(params.role.toUpperCase())
+  const inviteHref = safeHref(params.inviteUrl)
+  const inviteUrlHtml = escapeHtml(params.inviteUrl)
+
+  const orgText = params.tenantName ? ` for ${params.tenantName}` : ''
   const inviterText = params.inviterName ? `${params.inviterName} has invited you` : `You have been invited`
 
   const html = renderEmailWrapper(`
     <h2 style="margin-top:0; color:#f8fafc; font-size:20px;">Welcome to GAVEL</h2>
-    <p>${inviterText} to join GAVEL${orgText} as a <span class="badge">${params.role.toUpperCase()}</span>.</p>
+    <p>${inviterTextHtml} to join GAVEL${orgTextHtml} as a <span class="badge">${roleHtml}</span>.</p>
     <p>GAVEL cross-examines contract SOWs, delivery records, and billing data to uncover delivery-billing discrepancies.</p>
     <div style="text-align:center;">
-      <a href="${params.inviteUrl}" class="btn">Accept Invitation & Set Password</a>
+      <a href="${inviteHref}" class="btn">Accept Invitation & Set Password</a>
     </div>
     <p style="font-size:13px; color:#94a3b8;">
       Or paste this URL into your browser:<br>
-      <a href="${params.inviteUrl}" style="color:#f59e0b; word-break:break-all;">${params.inviteUrl}</a>
+      <a href="${inviteHref}" style="color:#f59e0b; word-break:break-all;">${inviteUrlHtml}</a>
     </p>
     <div class="highlight-box">
       <strong>Security notice:</strong> This invitation link is valid for 72 hours.
@@ -176,15 +199,18 @@ export async function sendPasswordResetEmail(params: {
   to: string
   resetUrl: string
 }): Promise<EmailDeliveryResult> {
+  const resetHref = safeHref(params.resetUrl)
+  const resetUrlHtml = escapeHtml(params.resetUrl)
+
   const html = renderEmailWrapper(`
     <h2 style="margin-top:0; color:#f8fafc; font-size:20px;">Reset Your GAVEL Password</h2>
     <p>We received a request to reset your password for your GAVEL account.</p>
     <div style="text-align:center;">
-      <a href="${params.resetUrl}" class="btn">Reset Password</a>
+      <a href="${resetHref}" class="btn">Reset Password</a>
     </div>
     <p style="font-size:13px; color:#94a3b8;">
       Or paste this URL into your browser:<br>
-      <a href="${params.resetUrl}" style="color:#f59e0b; word-break:break-all;">${params.resetUrl}</a>
+      <a href="${resetHref}" style="color:#f59e0b; word-break:break-all;">${resetUrlHtml}</a>
     </p>
     <div class="highlight-box">
       <strong>Security note:</strong> This password reset link expires in 24 hours. If you did not request this reset, you can safely ignore this message.
@@ -220,16 +246,20 @@ export async function sendFindingAlertEmail(params: {
   findingUrl: string
 }): Promise<EmailDeliveryResult> {
   const formattedAmount = `${params.currency} ${params.impactAmount.toLocaleString('en-US')}`
+  const clientNameHtml = escapeHtml(params.clientName)
+  const findingTitleHtml = escapeHtml(params.findingTitle)
+  const formattedAmountHtml = escapeHtml(formattedAmount)
+  const findingHref = safeHref(params.findingUrl)
 
   const html = renderEmailWrapper(`
     <h2 style="margin-top:0; color:#ef4444; font-size:20px;">⚠️ High-Value Forensic Finding Alert</h2>
-    <p>A high-impact reconciliation discrepancy was flagged for <strong>${params.clientName}</strong>.</p>
+    <p>A high-impact reconciliation discrepancy was flagged for <strong>${clientNameHtml}</strong>.</p>
     <div class="highlight-box">
-      <div style="font-size:16px; font-weight:700; color:#f8fafc; margin-bottom:4px;">${params.findingTitle}</div>
-      <div style="font-size:18px; font-weight:800; color:#f59e0b;">Unbilled / Exposure Impact: ${formattedAmount}</div>
+      <div style="font-size:16px; font-weight:700; color:#f8fafc; margin-bottom:4px;">${findingTitleHtml}</div>
+      <div style="font-size:18px; font-weight:800; color:#f59e0b;">Unbilled / Exposure Impact: ${formattedAmountHtml}</div>
     </div>
     <div style="text-align:center;">
-      <a href="${params.findingUrl}" class="btn">Review Finding in GAVEL</a>
+      <a href="${findingHref}" class="btn">Review Finding in GAVEL</a>
     </div>
   `)
 

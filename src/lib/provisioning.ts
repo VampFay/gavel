@@ -129,14 +129,14 @@ export interface IssuedLink {
 }
 
 /** Mint an invite link for a freshly created (password-less) user. */
-export function issueInvite(userId: string): IssuedLink {
-  const token = signPurposeToken('invite', userId)
+export function issueInvite(userId: string, tokenEpoch = 0): IssuedLink {
+  const token = signPurposeToken('invite', userId, tokenEpoch)
   return { token, path: `/login?invite=${encodeURIComponent(token)}`, expiresInSeconds: INVITE_TTL_SECONDS }
 }
 
 /** Mint a password-reset link (also revives invite-pending users). */
-export function issueReset(userId: string): IssuedLink {
-  const token = signPurposeToken('reset', userId)
+export function issueReset(userId: string, tokenEpoch = 0): IssuedLink {
+  const token = signPurposeToken('reset', userId, tokenEpoch)
   return { token, path: `/login?invite=${encodeURIComponent(token)}`, expiresInSeconds: RESET_TTL_SECONDS }
 }
 

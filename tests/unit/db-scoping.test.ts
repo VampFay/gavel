@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { SCOPED_MODELS } from '../../src/lib/db'
+import { SCOPED_MODELS, modelDelegateName, invokeTxDelegate } from '../../src/lib/db'
 import { runWithTenant, runUnscoped, getTenantContext } from '../../src/lib/tenant-context'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -92,5 +92,24 @@ describe('tenant-context decision inputs (app-layer fail-closed)', () => {
 
   it('context is absent outside any run (process-level default)', () => {
     expect(getTenantContext()).toBeUndefined()
+  })
+})
+
+describe('PG RLS standalone delegate lookup', () => {
+  it('converts PascalCase model names to camelCase delegate names', () => {
+    expect(modelDelegateName('Client')).toBe('client')
+    expect(modelDelegateName('FindingEvidence')).toBe('findingEvidence')
+    expect(modelDelegateName('WeeklyDriftSnapshot')).toBe('weeklyDriftSnapshot')
+  })
+
+  it('invokes camelCase delegate methods and fails closed when missing', async () => {
+    const findMany = async (args: Record<string, unknown>) => [{ id: 'c1', args }]
+    const tx = { findingEvidence: { findMany } }
+    const out = await invokeTxDelegate(tx, 'FindingEvidence', 'findMany', { where: {} })
+    expect(out).toEqual([{ id: 'c1', args: { where: {} } }])
+
+    expect(() => invokeTxDelegate({}, 'FindingEvidence', 'findMany', {})).toThrow(
+      /missing Prisma delegate method findingEvidence\.findMany/
+    )
   })
 })

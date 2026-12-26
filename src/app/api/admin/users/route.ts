@@ -82,7 +82,7 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     throw err
   }
 
-  const invite = issueInvite(user.id)
+  const invite = issueInvite(user.id, user.tokenEpoch)
   const inviteUrl = `${publicBaseUrl()}${invite.path}`
 
   const tenant = tenantId

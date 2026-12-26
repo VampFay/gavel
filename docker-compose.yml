@@ -22,10 +22,10 @@ services:
     container_name: gavel-db
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: change-me-superuser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: gavel
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - gavel-db-data:/var/lib/postgresql/data
       - ./scripts/pg/init-roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
@@ -42,12 +42,15 @@ services:
   gavel-redis:
     image: redis:7-alpine
     container_name: gavel-redis
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - gavel-redis-data:/data
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping']
       interval: 5s
       timeout: 3s
       retries: 10
