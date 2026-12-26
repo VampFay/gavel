@@ -69,7 +69,7 @@ export async function middleware(req: NextRequest) {
   const incomingRequestId =
     req.headers.get('x-request-id') ?? req.headers.get('x-correlation-id')
   const requestId =
-    incomingRequestId && incomingRequestId.length <= 128
+    incomingRequestId && /^[a-zA-Z0-9._-]{1,128}$/.test(incomingRequestId)
       ? incomingRequestId
       : randomBytes(16).toString('hex')
 

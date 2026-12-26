@@ -1,28 +1,28 @@
-CONFIDENTIAL & PROPRIETARY LICENSE
-Copyright (c) 2026 fay. All rights reserved.
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
 
-NOTICE: This software, including its source code, algorithms, data structures,
-reconciliation engines, heuristics, documentation, and user interfaces (collectively,
-the "Software"), contains valuable trade secrets and proprietary intellectual property
-belonging exclusively to the copyright holder ("Owner").
+Copyright (c) 2026 fay (VampFay). All rights reserved.
 
-1. RESTRICTIONS ON USE
-No license, grant, or right of any kind is provided to any party to copy, modify,
-merge, publish, distribute, sublicense, sell, reverse engineer, decompile, or otherwise
-exploit this Software, in whole or in part, without the prior express written consent
-of the Owner.
+This repository is made publicly visible solely for source inspection and evaluation.
+No license, express or implied, is granted under any copyright, patent, trademark, or
+other intellectual property right.
 
-2. OWNERSHIP & TRADE SECRETS
-The Owner retains all right, title, interest, and intellectual property rights in and
-to the Software, including any patent rights, copyrights, trade secrets, trademarks,
-and moral rights.
+1. PROHIBITED USES
+Without prior written authorization from the copyright holder, you may not copy,
+modify, merge, publish, distribute, sublicense, sell, deploy in production, or create
+derivative works from this Software, in whole or in part.
 
-3. UNAUTHORIZED POSSESSION
-If you have obtained or accessed this Software without an authorized commercial
-agreement directly from the Owner, you must immediately cease all access, delete
-all copies in your possession, and notify the Owner. Any unauthorized possession or
-use will be prosecuted to the maximum extent permitted by applicable law.
+2. OWNERSHIP
+All right, title, and interest in and to the Software—including its source code,
+reconciliation engine, schemas, documentation, and user interfaces—remain the exclusive
+property of fay (VampFay).
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+3. COMMERCIAL LICENSING
+For commercial licensing, enterprise deployment, or partnership inquiries, contact
+the copyright holder via https://github.com/VampFay.
+
+4. DISCLAIMER OF WARRANTY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE
+LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH
+THE SOFTWARE.
